@@ -14,14 +14,34 @@
 </head>
 <body>
 <main id="main">
-  <section class="shell hero">
-    <p class="eyebrow"><span class="live"></span>Web experiments — 2026</p>
-    <h1>웹에서 만든 것들</h1>
-    <p class="lede">직접 만든 게임과 실험적인 프로그램을 모아 두었습니다.<br>카드를 누르면 바로 실행됩니다.</p>
-    <div class="stats">
-      <span><b id="count">0</b> works</span>
-      <span class="sep"></span>
-      <span>last update <b id="updated">—</b></span>
+  <section class="shell hero picker">
+    <div class="pick-text">
+      <p class="eyebrow"><span class="live"></span>Web experiments — 2026</p>
+      <h1>오늘은 뭐 하고 놀까?</h1>
+      <p class="lede">기분을 고르면 딱 맞는 작품을 꺼내 드려요. 설치 없이 브라우저에서 바로 실행됩니다.</p>
+      <div class="moods" role="group" aria-label="기분으로 고르기">
+        <button type="button" class="mood on" data-mood="all" aria-pressed="true">전부</button>
+        <button type="button" class="mood" data-mood="race" aria-pressed="false">달리고 싶어</button>
+        <button type="button" class="mood" data-mood="fight" aria-pressed="false">싸우고 싶어</button>
+        <button type="button" class="mood" data-mood="think" aria-pressed="false">머리 쓰고 싶어</button>
+        <button type="button" class="mood" data-mood="chill" aria-pressed="false">느긋하게</button>
+      </div>
+      <div class="stats">
+        <span><b id="count">0</b> works</span>
+        <span class="sep"></span>
+        <span>last update <b id="updated">—</b></span>
+      </div>
+    </div>
+    <div class="stage" aria-live="polite">
+      <a class="stage-shot" id="stageLink" href="/sim-race/"><img id="stageImg" alt="" width="1200" height="900"><span class="stage-tag" id="stageTag">추천</span></a>
+      <div class="stage-body">
+        <h2 id="stageTitle">—</h2>
+        <p id="stageDesc"></p>
+        <div class="stage-cta">
+          <a class="play" id="stagePlay" href="/sim-race/"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.8v10.4L13 8z" fill="currentColor"/></svg>지금 플레이</a>
+          <button type="button" class="shuffle" id="shuffle"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>아무거나 골라줘</button>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -51,7 +71,43 @@
     if (latest) document.getElementById('updated').textContent = latest.slice(0, 7).replace('-', '.');
     window.dispatchEvent(new Event('works-rendered'));
   };
-  renderWorks(['/sim-race/']); // Sim Race 는 항상 맨 위 (js/pins.js 의 TOP 과 같아야 해요)
+  renderWorks(['/sim-race/']);
+  // 기분 고르기 · 무대 · 셔플. ponytail: 기분 분류는 여기 표 하나, 작품이 많아지면 works.js 의 tags 필드로 옮기기
+  const MOODS = { race: ['/sim-race/', '/track-master/', '/journey-of-sunho/', '/kf21-boramae/'],
+    fight: ['/shoot-to-survive/', '/blacksite/', '/ragdoll-boxing/', '/chiikawa-tobatsu/', '/kf21-boramae/'],
+    think: ['/fold/', '/pendulum/', '/fx-synth/'],
+    chill: ['/blockworld/', '/pixel-forge/', '/fx-synth/', '/fold/', '/pendulum/'] };
+  let mood = 'all';
+  const pool = () => mood === 'all' ? WORKS : WORKS.filter(w => MOODS[mood].includes(w.url));
+  const $ = id => document.getElementById(id);
+  const show = (w, tag) => {
+    $('stageImg').src = w.thumb; $('stageImg').alt = w.title + ' 화면';
+    $('stageTitle').textContent = w.title; $('stageDesc').textContent = w.desc || '';
+    $('stageLink').href = $('stagePlay').href = w.url; $('stageTag').textContent = tag;
+  };
+  const filterGrid = () => document.querySelectorAll('#works .card').forEach(c =>
+    c.classList.toggle('dim', mood !== 'all' && !MOODS[mood].includes(c.getAttribute('href'))));
+  window.addEventListener('works-rendered', filterGrid);
+  document.querySelectorAll('.mood').forEach(b => b.addEventListener('click', () => {
+    mood = b.dataset.mood;
+    document.querySelectorAll('.mood').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+    show(pool()[0], mood === 'all' ? '추천' : b.textContent); filterGrid();
+  }));
+  $('shuffle').addEventListener('click', () => {
+    const list = pool(), stage = document.querySelector('.stage');
+    let n = 0, i = Math.floor(Math.random() * list.length);
+    const total = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 14;
+    stage.classList.add('spinning');
+    (function step() {
+      i = (i + 1 + Math.floor(Math.random() * (list.length - 1 || 1))) % list.length;
+      show(list[i], '셔플 중…');
+      if (++n < total) return setTimeout(step, 40 + n * n * 2.2);
+      stage.classList.remove('spinning'); stage.classList.add('landed'); $('stageTag').textContent = '이거 어때요?';
+      setTimeout(() => stage.classList.remove('landed'), 600);
+    })();
+  });
+  show(WORKS.find(w => w.url === '/sim-race/'), '추천');
+ // Sim Race 는 항상 맨 위 (js/pins.js 의 TOP 과 같아야 해요)
 </script>
 <script type="module" src="js/pins.js"></script>
 </body>
