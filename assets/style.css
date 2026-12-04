@@ -556,36 +556,52 @@ h1{color:var(--ink)}
 /* 모바일: 작품 수·마지막 업데이트 칸을 가운데로 */
 @media (max-width:480px){.stats{margin-left:auto;margin-right:auto}}
 
-/* 첫 화면: 기분으로 고르는 게임 무대 */
-.picker{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:48px;padding:72px 28px 56px}
-.picker h1{font-size:clamp(36px,5vw,58px)}
-.moods{display:flex;flex-wrap:wrap;gap:10px;margin:28px 0 26px}
-.mood{padding:11px 14px;border:0;border-radius:999px;background:var(--panel);color:var(--ink);box-shadow:var(--clay-sm);font:600 13.5px/1 var(--sans);cursor:pointer;transition:transform .14s ease-out,color .2s}
-.mood:hover{color:var(--accent);transform:translateY(-2px)}
-.mood:active{box-shadow:var(--clay-in);transform:none}
-.mood.on{background:var(--accent);color:#fff;box-shadow:var(--clay-accent)}
-.mood:focus-visible,.play:focus-visible,.shuffle:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
-.stage{padding:14px;border-radius:36px;background:var(--panel);box-shadow:var(--clay);transform:rotate(1.2deg);transition:transform .4s var(--ease)}
-.stage:hover{transform:rotate(0)}
-.stage-shot{position:relative;display:block;aspect-ratio:4/3;overflow:hidden;border-radius:26px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.5),4px 8px 18px rgba(118,104,190,.22)}
-.stage-shot img{width:100%;height:100%;object-fit:cover;display:block}
-.stage-tag{position:absolute;top:14px;left:14px;padding:7px 13px;border-radius:999px;background:var(--accent);color:#fff;font:600 12px/1 var(--sans);box-shadow:var(--clay-accent)}
-.stage-body{padding:18px 10px 8px}
-.stage-body h2{margin:0 0 6px;font:700 24px/1.25 var(--sans);letter-spacing:-.03em;color:var(--ink);text-transform:none}
-.stage-body p{margin:0 0 18px;color:var(--soft);font-size:14.5px;line-height:1.6;min-height:3.2em}
-.stage-cta{display:flex;gap:12px;flex-wrap:wrap}
-.play,.shuffle{display:inline-flex;align-items:center;gap:9px;padding:15px 24px;border:0;border-radius:999px;font:700 15px/1 var(--sans);cursor:pointer;transition:transform .14s ease-out,filter .2s}
-.play{background:var(--accent);color:#fff;box-shadow:var(--clay-accent)}
-.play:hover{filter:brightness(1.08);transform:translateY(-2px)}
-.shuffle{background:var(--panel);color:var(--ink);box-shadow:var(--clay-sm)}
-.shuffle:hover{color:var(--accent);transform:translateY(-2px)}
-.play:active,.shuffle:active{box-shadow:var(--clay-in);transform:scale(.97)}
-.stage.spinning .stage-shot img{filter:blur(1.5px) saturate(1.3)}
-.stage.landed{animation:land .6s var(--ease)}
-@keyframes land{0%{transform:rotate(1.2deg) scale(1)}35%{transform:rotate(-1deg) scale(1.03)}100%{transform:rotate(1.2deg) scale(1)}}
+/* 첫 화면: 실제 플레이 영상이 돌아가는 큰 상영 화면 + 그 위의 제목·장르·지금 상영작 */
+.tv-wrap{padding-top:34px;padding-bottom:44px}
+.tv{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);align-items:end;gap:32px;min-height:clamp(560px,78vh,760px);padding:clamp(28px,4.5vw,60px);overflow:hidden;border-radius:44px;background:#141022;color:#fff;box-shadow:var(--clay),0 40px 80px -40px rgba(60,40,140,.55)}
+.tv-bg{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;transition:opacity .45s,filter .3s,transform 6s linear}
+.tv video.tv-bg{opacity:0}
+.tv.has-clip video.tv-bg{opacity:1}
+.tv img.tv-bg{animation:kb 14s ease-in-out infinite alternate}
+.tv.spinning .tv-bg{filter:blur(3px) saturate(1.4);opacity:1}
+.tv.spinning video.tv-bg{opacity:0}
+.tv-shade{position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(16,10,36,.88) 0%,rgba(16,10,36,.55) 42%,rgba(16,10,36,.05) 70%),linear-gradient(0deg,rgba(16,10,36,.7),transparent 45%)}
+.tv-copy{align-self:center;max-width:620px}
+.tv .eyebrow{color:rgba(255,255,255,.78)}
+.tv .live{background:#ff4d6d;box-shadow:0 0 0 5px rgba(255,77,109,.25);animation:blink 1.4s infinite}
+.tv h1{margin:0 0 20px;color:#fff;font-size:clamp(46px,7.4vw,96px);line-height:1.02;letter-spacing:-.055em;font-weight:800;text-shadow:0 6px 40px rgba(0,0,0,.35)}
+.tv .lede{color:rgba(255,255,255,.82);font-size:clamp(15px,1.3vw,18px)}
+.tv .stats{background:rgba(255,255,255,.1);box-shadow:none;color:rgba(255,255,255,.7);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.tv .stats b{color:#fff}.tv .stats .sep{background:rgba(255,255,255,.25)}
+.moods{display:flex;flex-wrap:wrap;gap:10px;margin:28px 0 22px}
+.mood{padding:11px 16px;border:1px solid rgba(255,255,255,.18);border-radius:999px;background:rgba(255,255,255,.1);color:#fff;font:600 14px/1 var(--sans);cursor:pointer;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);transition:transform .14s ease-out,background .2s,border-color .2s}
+.mood:hover{background:rgba(255,255,255,.2);transform:translateY(-2px)}
+.mood:active{transform:scale(.96)}
+.mood.on{background:#fff;border-color:#fff;color:#241d4a}
+.mood:focus-visible,.play:focus-visible,.shuffle:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.tv-now{position:relative;padding:22px 22px 20px;border-radius:28px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);overflow:hidden}
+.tv-tag{display:inline-flex;align-items:center;gap:7px;margin-bottom:10px;color:rgba(255,255,255,.75);font:600 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase}
+.tv-tag::before{content:"";width:7px;height:7px;border-radius:50%;background:#ff4d6d;animation:blink 1.4s infinite}
+.tv-now h2{margin:0 0 6px;color:#fff;font:700 26px/1.2 var(--sans);letter-spacing:-.03em;text-transform:none}
+.tv-now p{margin:0 0 18px;color:rgba(255,255,255,.78);font-size:14px;line-height:1.6;min-height:3.2em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.stage-cta{display:flex;gap:10px;flex-wrap:wrap}
+.play,.shuffle{display:inline-flex;align-items:center;gap:9px;padding:14px 22px;border:0;border-radius:999px;font:700 15px/1 var(--sans);cursor:pointer;transition:transform .14s ease-out,filter .2s,background .2s}
+.play{background:var(--accent);color:#fff;box-shadow:0 10px 30px -8px rgba(123,108,246,.8)}
+.play:hover{filter:brightness(1.1);transform:translateY(-2px)}
+.shuffle{background:rgba(255,255,255,.16);color:#fff}
+.shuffle:hover{background:rgba(255,255,255,.26);transform:translateY(-2px)}
+.play:active,.shuffle:active{transform:scale(.96)}
+.tv-bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.12)}
+.tv-bar i{display:block;height:100%;width:0;background:#fff}
+.tv.ticking .tv-bar i{animation:tick 5.2s linear forwards}
+.tv.held .tv-bar i{animation-play-state:paused}
+@keyframes tick{to{width:100%}}
+.tv.landed .tv-now{animation:land .6s var(--ease)}
+@keyframes land{0%{transform:scale(1)}35%{transform:scale(1.04)}100%{transform:scale(1)}}
 .card{transition:transform .25s,box-shadow .25s,opacity .3s,filter .3s}
 .card.dim{order:1;opacity:.28;filter:grayscale(.8);transform:scale(.96)}
-@media (max-width:860px){.picker{grid-template-columns:1fr;gap:32px;padding:44px 20px 40px}.stage{transform:none}.moods{justify-content:center}}
+@media (max-width:900px){.tv{grid-template-columns:1fr;min-height:0;padding:30px 22px 22px;border-radius:32px;gap:24px;text-align:left}.tv-copy{align-self:start;padding-top:min(38vw,240px)}.tv-shade{background:linear-gradient(0deg,rgba(16,10,36,.94) 40%,rgba(16,10,36,.35) 75%,rgba(16,10,36,.1))}.tv .moods{justify-content:flex-start}.tv .stats{margin-left:0}.tv-wrap{padding-top:18px}}
+@media (prefers-reduced-motion:reduce){.tv img.tv-bg{animation:none}}
 
 /* 작품 목록: 크기가 섞인 벤토 게임 진열대 (썸네일이 칸을 꽉 채우고 제목은 그 위에) */
 #works{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:220px;grid-auto-flow:dense;gap:22px}
@@ -632,3 +648,5 @@ h1{color:var(--ink)}
 @media (hover:none){#works .thumb.kb img{animation-play-state:running}}
 @keyframes kb{from{transform:scale(1.04) translate(0,0)}to{transform:scale(1.22) translate(-5%,-4%)}}
 @media (prefers-reduced-motion:reduce){#works .thumb.kb img{animation:none}}
+.tv .eyebrow,.tv-tag{font-family:var(--sans);letter-spacing:.02em;text-transform:none;font-size:13px}
+@media (min-width:901px){.tv{grid-template-columns:minmax(0,1fr) minmax(300px,360px)}.tv .mood{padding:9px 13px;font-size:13px}.tv .moods{gap:7px;flex-wrap:nowrap}}

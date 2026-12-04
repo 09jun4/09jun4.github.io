@@ -14,33 +14,33 @@
 </head>
 <body>
 <main id="main">
-  <section class="shell hero picker">
-    <div class="pick-text">
-      <p class="eyebrow"><span class="live"></span>Web experiments — 2026</p>
-      <h1>오늘은 뭐 하고 놀까?</h1>
-      <p class="lede">기분을 고르면 딱 맞는 작품을 꺼내 드려요. 설치 없이 브라우저에서 바로 실행됩니다.</p>
-      <div class="moods" role="group" aria-label="기분으로 고르기">
-        <button type="button" class="mood on" data-mood="all" aria-pressed="true">전부</button>
-        <button type="button" class="mood" data-mood="race" aria-pressed="false">달리고 싶어</button>
-        <button type="button" class="mood" data-mood="fight" aria-pressed="false">싸우고 싶어</button>
-        <button type="button" class="mood" data-mood="think" aria-pressed="false">머리 쓰고 싶어</button>
-        <button type="button" class="mood" data-mood="chill" aria-pressed="false">느긋하게</button>
+  <section class="shell tv-wrap" aria-label="지금 상영 중인 게임">
+    <div class="tv" id="tv">
+      <img id="stageImg" class="tv-bg" alt="" width="1200" height="900">
+      <video id="stageVid" class="tv-bg" muted loop playsinline aria-hidden="true"></video>
+      <div class="tv-shade" aria-hidden="true"></div>
+      <div class="tv-copy">
+        <p class="eyebrow"><span class="live"></span>실제 플레이 영상 · 13개 상영 중</p>
+        <h1>브라우저가<br>곧 게임기.</h1>
+        <p class="lede">레이싱, 전투기, 공포 FPS, 종이 퍼즐까지.<br>설치도 가입도 없이, 누르면 바로 시작돼요.</p>
+        <div class="moods" role="group" aria-label="장르로 고르기">
+          <button type="button" class="mood on" data-mood="all" aria-pressed="true">전부</button>
+          <button type="button" class="mood" data-mood="race" aria-pressed="false">달리고 싶어</button>
+          <button type="button" class="mood" data-mood="fight" aria-pressed="false">싸우고 싶어</button>
+          <button type="button" class="mood" data-mood="think" aria-pressed="false">머리 쓰고 싶어</button>
+          <button type="button" class="mood" data-mood="chill" aria-pressed="false">느긋하게</button>
+        </div>
+        <div class="stats"><span><b id="count">0</b> works</span><span class="sep"></span><span>last update <b id="updated">—</b></span></div>
       </div>
-      <div class="stats">
-        <span><b id="count">0</b> works</span>
-        <span class="sep"></span>
-        <span>last update <b id="updated">—</b></span>
-      </div>
-    </div>
-    <div class="stage" aria-live="polite">
-      <a class="stage-shot" id="stageLink" href="/sim-race/"><img id="stageImg" alt="" width="1200" height="900"><video id="stageVid" muted loop playsinline aria-hidden="true"></video><span class="live-chip" id="stageLive">실제 플레이 영상</span><span class="stage-tag" id="stageTag">추천</span></a>
-      <div class="stage-body">
+      <div class="tv-now" aria-live="polite">
+        <span class="tv-tag" id="stageTag">지금 상영 중</span>
         <h2 id="stageTitle">—</h2>
         <p id="stageDesc"></p>
         <div class="stage-cta">
           <a class="play" id="stagePlay" href="/sim-race/"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.8v10.4L13 8z" fill="currentColor"/></svg>지금 플레이</a>
-          <button type="button" class="shuffle" id="shuffle"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>아무거나 골라줘</button>
+          <button type="button" class="shuffle" id="shuffle"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>아무거나</button>
         </div>
+        <div class="tv-bar" aria-hidden="true"><i id="tvBar"></i></div>
       </div>
     </div>
   </section>
@@ -85,15 +85,24 @@
   let mood = 'all';
   const pool = () => mood === 'all' ? WORKS : WORKS.filter(w => MOODS[mood].includes(w.url));
   const $ = id => document.getElementById(id);
+  // 상영관: 고른 장르의 작품을 5초씩 돌려 보여 줘요. 마우스를 올리거나 화면 밖이면 멈춰요
+  const tv = $('tv'), HOLD = 5200;
+  let cur = 0, timer = 0, auto = !REDUCED, hover = false, visible = true;
   const show = (w, tag) => {
     $('stageImg').src = w.thumb; $('stageImg').alt = w.title + ' 화면';
     $('stageTitle').textContent = w.title; $('stageDesc').textContent = w.desc || '';
-    $('stageLink').href = $('stagePlay').href = w.url; $('stageTag').textContent = tag;
+    $('stagePlay').href = w.url; $('stagePlay').setAttribute('aria-label', w.title + ' 지금 플레이'); $('stageTag').textContent = tag;
     const v = $('stageVid'), c = CLIPS[w.url];
-    $('stageLink').classList.toggle('has-clip', !!c);
-    if (c && !spinning) { if (!v.src.endsWith(c)) { v.src = c; v.poster = w.thumb; } if (!REDUCED) v.play().catch(() => {}); }
+    tv.classList.toggle('has-clip', !!c);
+    if (c && !spinning) { if (!v.src.endsWith(c)) v.src = c; if (!REDUCED) v.play().catch(() => {}); }
     else v.pause();
   };
+  const bar = () => { const b = $('tvBar'); b.style.animation = 'none'; b.offsetWidth; b.style.animation = ''; tv.classList.toggle('ticking', auto); };
+  const schedule = () => { clearTimeout(timer); bar(); if (auto && !hover && visible) timer = setTimeout(() => go(cur + 1), HOLD); };
+  const go = i => { const list = pool(); cur = (i + list.length) % list.length; show(list[cur], auto ? '지금 상영 중' : '이거 어때요?'); schedule(); };
+  tv.addEventListener('pointerenter', () => { hover = true; clearTimeout(timer); tv.classList.add('held'); });
+  tv.addEventListener('pointerleave', () => { hover = false; tv.classList.remove('held'); schedule(); });
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; visible ? schedule() : (clearTimeout(timer), $('stageVid').pause()); if (visible && !REDUCED && CLIPS[pool()[cur].url]) $('stageVid').play().catch(() => {}); }, { threshold: .3 }).observe(tv);
   const filterGrid = () => document.querySelectorAll('#works .card').forEach(c =>
     c.classList.toggle('dim', mood !== 'all' && !MOODS[mood].includes(c.getAttribute('href'))));
   window.addEventListener('works-rendered', filterGrid);
@@ -109,26 +118,26 @@
       card.addEventListener('focus', () => v.play().catch(() => {})); card.addEventListener('blur', () => v.pause()); }
   }));
   document.querySelectorAll('.mood').forEach(b => b.addEventListener('click', () => {
-    mood = b.dataset.mood;
+    mood = b.dataset.mood; auto = !REDUCED;
     document.querySelectorAll('.mood').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
-    show(pool()[0], mood === 'all' ? '추천' : b.textContent); filterGrid();
+    go(0); filterGrid();
   }));
   $('shuffle').addEventListener('click', () => {
-    const list = pool(), stage = document.querySelector('.stage');
-    let n = 0, i = Math.floor(Math.random() * list.length);
-    const total = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 14;
-    stage.classList.add('spinning'); spinning = true;
+    const list = pool(); auto = false; clearTimeout(timer); tv.classList.remove('ticking');
+    let n = 0, i = cur;
+    const total = REDUCED ? 1 : 14;
+    tv.classList.add('spinning'); spinning = true;
     (function step() {
       i = (i + 1 + Math.floor(Math.random() * (list.length - 1 || 1))) % list.length;
       show(list[i], '셔플 중…');
       if (++n < total) return setTimeout(step, 40 + n * n * 2.2);
-      stage.classList.remove('spinning'); spinning = false; show(list[i], '이거 어때요?'); stage.classList.add('landed'); $('stageTag').textContent = '이거 어때요?';
-      setTimeout(() => stage.classList.remove('landed'), 600);
+      tv.classList.remove('spinning'); spinning = false; go(i); tv.classList.add('landed');
+      setTimeout(() => tv.classList.remove('landed'), 600);
     })();
   });
-  show(WORKS.find(w => w.url === '/sim-race/'), '추천');
+  // Sim Race 부터 상영
+  go(WORKS.findIndex(w => w.url === '/sim-race/'));
   window.dispatchEvent(new Event('works-rendered'));
- // Sim Race 는 항상 맨 위 (js/pins.js 의 TOP 과 같아야 해요)
 </script>
 <script type="module" src="js/pins.js"></script>
 </body>
