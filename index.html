@@ -26,7 +26,6 @@
         <div class="stats"><span><b id="count">0</b> works</span><span class="sep"></span><span>last update <b id="updated">—</b></span></div>
       </div>
       <div class="tv-now" aria-live="polite">
-        <span class="tv-tag" id="stageTag">지금 상영 중</span>
         <h2 id="stageTitle">—</h2>
         <p id="stageDesc"></p>
         <div class="stage-cta">
@@ -79,13 +78,13 @@
     '/pendulum/': '물리학자', '/fx-synth/': '작곡가', '/blockworld/': '개척자', '/chiikawa-tobatsu/': '토벌대원' };
   const tv = $('tv'), HOLD = 5200;
   let cur = 0, timer = 0, auto = !REDUCED, hover = false, visible = true;
-  const show = (w, tag) => {
+  const show = w => {
     $('stageImg').src = w.thumb; $('stageImg').alt = w.title + ' 화면';
     $('stageTitle').textContent = w.title; $('stageDesc').textContent = w.desc || '';
     const r = $('role'), rt = ROLES[w.url] || w.title;
     if ($('roleText').textContent !== rt) { $('roleText').textContent = rt; r.classList.remove('swap'); r.offsetWidth; r.classList.add('swap'); }
     r.href = w.url; r.setAttribute('aria-label', w.title + ' 플레이하기');
-    $('stagePlay').href = w.url; $('stagePlay').setAttribute('aria-label', w.title + ' 지금 플레이'); $('stageTag').textContent = tag;
+    $('stagePlay').href = w.url; $('stagePlay').setAttribute('aria-label', w.title + ' 지금 플레이');
     const v = $('stageVid'), c = CLIPS[w.url];
     tv.classList.toggle('has-clip', !!c);
     if (c && !spinning) { if (!v.src.endsWith(c)) v.src = c; if (!REDUCED) v.play().catch(() => {}); }
@@ -93,7 +92,7 @@
   };
   const bar = () => { const b = $('tvBar'); b.style.animation = 'none'; b.offsetWidth; b.style.animation = ''; tv.classList.toggle('ticking', auto); };
   const schedule = () => { clearTimeout(timer); bar(); if (auto && !hover && visible) timer = setTimeout(() => go(cur + 1), HOLD); };
-  const go = i => { const list = WORKS; cur = (i + list.length) % list.length; show(list[cur], auto ? '지금 상영 중' : '이거 어때요?'); schedule(); };
+  const go = i => { const list = WORKS; cur = (i + list.length) % list.length; show(list[cur]); schedule(); };
   tv.addEventListener('pointerenter', () => { hover = true; clearTimeout(timer); tv.classList.add('held'); });
   tv.addEventListener('pointerleave', () => { hover = false; tv.classList.remove('held'); schedule(); });
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; visible ? schedule() : (clearTimeout(timer), $('stageVid').pause()); if (visible && !REDUCED && CLIPS[WORKS[cur].url]) $('stageVid').play().catch(() => {}); }, { threshold: .3 }).observe(tv);
@@ -115,7 +114,7 @@
     tv.classList.add('spinning'); spinning = true;
     (function step() {
       i = (i + 1 + Math.floor(Math.random() * (list.length - 1 || 1))) % list.length;
-      show(list[i], '셔플 중…');
+      show(list[i]);
       if (++n < total) return setTimeout(step, 40 + n * n * 2.2);
       tv.classList.remove('spinning'); spinning = false; go(i); tv.classList.add('landed');
       setTimeout(() => tv.classList.remove('landed'), 600);
