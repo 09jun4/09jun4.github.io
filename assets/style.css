@@ -650,3 +650,19 @@ h1{color:var(--ink)}
 @media (prefers-reduced-motion:reduce){#works .thumb.kb img{animation:none}}
 .tv .eyebrow,.tv-tag{font-family:var(--sans);letter-spacing:.02em;text-transform:none;font-size:13px}
 @media (min-width:901px){.tv{grid-template-columns:minmax(0,1fr) minmax(300px,360px)}.tv .mood{padding:9px 13px;font-size:13px}.tv .moods{gap:7px;flex-wrap:nowrap}}
+
+/* 제목: "지금부터 당신은 [역할]." — 역할은 상영작을 따라 바뀌는 링크 */
+.tv-copy{container-type:inline-size}
+.tv h1{display:flex;flex-direction:column;gap:.1em;font-size:inherit;margin-bottom:22px}
+.h-pre{font-size:clamp(22px,5.4cqi,40px);font-weight:600;letter-spacing:-.03em;color:rgba(255,255,255,.88)}
+.role{display:block;width:max-content;max-width:100%;white-space:nowrap;font-size:min(13cqi,92px);font-weight:800;line-height:1.08;letter-spacing:-.055em;text-decoration:none;background:linear-gradient(95deg,#fff 0%,#d9ccff 45%,#ffa9d0 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 6px 30px rgba(0,0,0,.35));padding-bottom:.06em}
+.role span{position:relative}
+.role::after{content:"";display:block;height:.07em;margin-top:.04em;border-radius:99px;background:linear-gradient(90deg,#d9ccff,#ffa9d0);transform-origin:left;transform:scaleX(.18);transition:transform .35s var(--ease)}
+.role:hover::after,.role:focus-visible::after{transform:scaleX(1)}
+.role:focus-visible{outline:3px solid #fff;outline-offset:6px;border-radius:12px}
+.role.swap{animation:roleIn .55s var(--ease)}
+@keyframes roleIn{from{opacity:0;transform:translateY(.35em);filter:blur(8px) drop-shadow(0 6px 30px rgba(0,0,0,.35))}}
+@media (max-width:900px){.role{font-size:min(14cqi,64px)}}
+@media (prefers-reduced-motion:reduce){.role.swap{animation:none}}
+.tv-shade{background:linear-gradient(90deg,rgba(16,10,36,.93) 0%,rgba(16,10,36,.72) 40%,rgba(16,10,36,.08) 72%),linear-gradient(0deg,rgba(16,10,36,.72),transparent 45%)}
+@media (max-width:900px){.tv-shade{background:linear-gradient(0deg,rgba(16,10,36,.95) 40%,rgba(16,10,36,.45) 75%,rgba(16,10,36,.15))}}

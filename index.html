@@ -21,8 +21,8 @@
       <div class="tv-shade" aria-hidden="true"></div>
       <div class="tv-copy">
         <p class="eyebrow"><span class="live"></span>실제 플레이 영상 · 13개 상영 중</p>
-        <h1>브라우저가<br>곧 게임기.</h1>
-        <p class="lede">레이싱, 전투기, 공포 FPS, 종이 퍼즐까지.<br>설치도 가입도 없이, 누르면 바로 시작돼요.</p>
+        <h1><span class="h-pre">지금부터 당신은</span><a class="role" id="role" href="/sim-race/"><span id="roleText">F1 드라이버</span>.</a></h1>
+        <p class="lede">설치도 가입도 없이, 누르는 순간 시작돼요.</p>
         <div class="moods" role="group" aria-label="장르로 고르기">
           <button type="button" class="mood on" data-mood="all" aria-pressed="true">전부</button>
           <button type="button" class="mood" data-mood="race" aria-pressed="false">달리고 싶어</button>
@@ -86,11 +86,18 @@
   const pool = () => mood === 'all' ? WORKS : WORKS.filter(w => MOODS[mood].includes(w.url));
   const $ = id => document.getElementById(id);
   // 상영관: 고른 장르의 작품을 5초씩 돌려 보여 줘요. 마우스를 올리거나 화면 밖이면 멈춰요
+  // 제목의 역할 이름은 지금 상영 중인 작품을 따라 바뀌고, 누르면 그 작품이 열려요
+  const ROLES = { '/sim-race/': 'F1 드라이버', '/track-master/': '드리프터', '/kf21-boramae/': '전투기 조종사', '/shoot-to-survive/': '유령 사냥꾼',
+    '/blacksite/': '비밀 요원', '/ragdoll-boxing/': '복서', '/journey-of-sunho/': '라이더', '/fold/': '종이 건축가', '/pixel-forge/': '대장장이',
+    '/pendulum/': '물리학자', '/fx-synth/': '작곡가', '/blockworld/': '개척자', '/chiikawa-tobatsu/': '토벌대원' };
   const tv = $('tv'), HOLD = 5200;
   let cur = 0, timer = 0, auto = !REDUCED, hover = false, visible = true;
   const show = (w, tag) => {
     $('stageImg').src = w.thumb; $('stageImg').alt = w.title + ' 화면';
     $('stageTitle').textContent = w.title; $('stageDesc').textContent = w.desc || '';
+    const r = $('role'), rt = ROLES[w.url] || w.title;
+    if ($('roleText').textContent !== rt) { $('roleText').textContent = rt; r.classList.remove('swap'); r.offsetWidth; r.classList.add('swap'); }
+    r.href = w.url; r.setAttribute('aria-label', w.title + ' 플레이하기');
     $('stagePlay').href = w.url; $('stagePlay').setAttribute('aria-label', w.title + ' 지금 플레이'); $('stageTag').textContent = tag;
     const v = $('stageVid'), c = CLIPS[w.url];
     tv.classList.toggle('has-clip', !!c);
