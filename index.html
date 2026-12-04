@@ -23,13 +23,6 @@
         <p class="eyebrow"><span class="live"></span>실제 플레이 영상 · 13개 상영 중</p>
         <h1><span class="h-pre">지금부터 당신은</span><a class="role" id="role" href="/sim-race/"><span id="roleText">F1 드라이버</span>.</a></h1>
         <p class="lede">설치도 가입도 없이, 누르는 순간 시작돼요.</p>
-        <div class="moods" role="group" aria-label="장르로 고르기">
-          <button type="button" class="mood on" data-mood="all" aria-pressed="true">전부</button>
-          <button type="button" class="mood" data-mood="race" aria-pressed="false">달리고 싶어</button>
-          <button type="button" class="mood" data-mood="fight" aria-pressed="false">싸우고 싶어</button>
-          <button type="button" class="mood" data-mood="think" aria-pressed="false">머리 쓰고 싶어</button>
-          <button type="button" class="mood" data-mood="chill" aria-pressed="false">느긋하게</button>
-        </div>
         <div class="stats"><span><b id="count">0</b> works</span><span class="sep"></span><span>last update <b id="updated">—</b></span></div>
       </div>
       <div class="tv-now" aria-live="polite">
@@ -72,20 +65,14 @@
     window.dispatchEvent(new Event('works-rendered'));
   };
   renderWorks(['/sim-race/']);
-  // 기분 고르기 · 무대 · 셔플. ponytail: 기분 분류는 여기 표 하나, 작품이 많아지면 works.js 의 tags 필드로 옮기기
-  const MOODS = { race: ['/sim-race/', '/track-master/', '/journey-of-sunho/', '/kf21-boramae/'],
-    fight: ['/shoot-to-survive/', '/blacksite/', '/ragdoll-boxing/', '/chiikawa-tobatsu/', '/kf21-boramae/'],
-    think: ['/fold/', '/pendulum/', '/fx-synth/'],
-    chill: ['/blockworld/', '/pixel-forge/', '/fx-synth/', '/fold/', '/pendulum/'] };
+  // 무대 · 셔플
   // 실제 플레이 영상(5초 반복, 자동 플레이 모드로 녹화). 없는 작품은 썸네일이 천천히 움직여요(CSS)
   const CLIPS = Object.fromEntries(['sim-race', 'track-master', 'journey-of-sunho', 'kf21-boramae', 'ragdoll-boxing', 'pendulum', 'pixel-forge', 'blacksite']
     .map(n => ['/' + n + '/', 'assets/clips/' + n + '.mp4']));
   const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches, TOUCH = matchMedia('(hover: none)').matches;
   let spinning = false;
-  let mood = 'all';
-  const pool = () => mood === 'all' ? WORKS : WORKS.filter(w => MOODS[mood].includes(w.url));
   const $ = id => document.getElementById(id);
-  // 상영관: 고른 장르의 작품을 5초씩 돌려 보여 줘요. 마우스를 올리거나 화면 밖이면 멈춰요
+  // 상영관: 작품을 5초씩 돌려 보여 줘요. 마우스를 올리거나 화면 밖이면 멈춰요
   // 제목의 역할 이름은 지금 상영 중인 작품을 따라 바뀌고, 누르면 그 작품이 열려요
   const ROLES = { '/sim-race/': 'F1 드라이버', '/track-master/': '드리프터', '/kf21-boramae/': '전투기 조종사', '/shoot-to-survive/': '유령 사냥꾼',
     '/blacksite/': '비밀 요원', '/ragdoll-boxing/': '복서', '/journey-of-sunho/': '라이더', '/fold/': '종이 건축가', '/pixel-forge/': '대장장이',
@@ -106,13 +93,10 @@
   };
   const bar = () => { const b = $('tvBar'); b.style.animation = 'none'; b.offsetWidth; b.style.animation = ''; tv.classList.toggle('ticking', auto); };
   const schedule = () => { clearTimeout(timer); bar(); if (auto && !hover && visible) timer = setTimeout(() => go(cur + 1), HOLD); };
-  const go = i => { const list = pool(); cur = (i + list.length) % list.length; show(list[cur], auto ? '지금 상영 중' : '이거 어때요?'); schedule(); };
+  const go = i => { const list = WORKS; cur = (i + list.length) % list.length; show(list[cur], auto ? '지금 상영 중' : '이거 어때요?'); schedule(); };
   tv.addEventListener('pointerenter', () => { hover = true; clearTimeout(timer); tv.classList.add('held'); });
   tv.addEventListener('pointerleave', () => { hover = false; tv.classList.remove('held'); schedule(); });
-  new IntersectionObserver(([e]) => { visible = e.isIntersecting; visible ? schedule() : (clearTimeout(timer), $('stageVid').pause()); if (visible && !REDUCED && CLIPS[pool()[cur].url]) $('stageVid').play().catch(() => {}); }, { threshold: .3 }).observe(tv);
-  const filterGrid = () => document.querySelectorAll('#works .card').forEach(c =>
-    c.classList.toggle('dim', mood !== 'all' && !MOODS[mood].includes(c.getAttribute('href'))));
-  window.addEventListener('works-rendered', filterGrid);
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; visible ? schedule() : (clearTimeout(timer), $('stageVid').pause()); if (visible && !REDUCED && CLIPS[WORKS[cur].url]) $('stageVid').play().catch(() => {}); }, { threshold: .3 }).observe(tv);
   const io = new IntersectionObserver(es => es.forEach(e => { const v = e.target; if (e.isIntersecting && !REDUCED) v.play().catch(() => {}); else v.pause(); }), { threshold: .55 });
   window.addEventListener('works-rendered', () => document.querySelectorAll('#works .card').forEach((card, i) => {
     const c = CLIPS[card.getAttribute('href')], th = card.querySelector('.thumb');
@@ -124,13 +108,8 @@
     else { card.addEventListener('pointerenter', () => v.play().catch(() => {})); card.addEventListener('pointerleave', () => v.pause());
       card.addEventListener('focus', () => v.play().catch(() => {})); card.addEventListener('blur', () => v.pause()); }
   }));
-  document.querySelectorAll('.mood').forEach(b => b.addEventListener('click', () => {
-    mood = b.dataset.mood; auto = !REDUCED;
-    document.querySelectorAll('.mood').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
-    go(0); filterGrid();
-  }));
   $('shuffle').addEventListener('click', () => {
-    const list = pool(); auto = false; clearTimeout(timer); tv.classList.remove('ticking');
+    const list = WORKS; auto = false; clearTimeout(timer); tv.classList.remove('ticking');
     let n = 0, i = cur;
     const total = REDUCED ? 1 : 14;
     tv.classList.add('spinning'); spinning = true;
