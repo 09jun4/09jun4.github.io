@@ -33,7 +33,7 @@
       </div>
     </div>
     <div class="stage" aria-live="polite">
-      <a class="stage-shot" id="stageLink" href="/sim-race/"><img id="stageImg" alt="" width="1200" height="900"><span class="stage-tag" id="stageTag">추천</span></a>
+      <a class="stage-shot" id="stageLink" href="/sim-race/"><img id="stageImg" alt="" width="1200" height="900"><video id="stageVid" muted loop playsinline aria-hidden="true"></video><span class="live-chip" id="stageLive">실제 플레이 영상</span><span class="stage-tag" id="stageTag">추천</span></a>
       <div class="stage-body">
         <h2 id="stageTitle">—</h2>
         <p id="stageDesc"></p>
@@ -77,6 +77,11 @@
     fight: ['/shoot-to-survive/', '/blacksite/', '/ragdoll-boxing/', '/chiikawa-tobatsu/', '/kf21-boramae/'],
     think: ['/fold/', '/pendulum/', '/fx-synth/'],
     chill: ['/blockworld/', '/pixel-forge/', '/fx-synth/', '/fold/', '/pendulum/'] };
+  // 실제 플레이 영상(5초 반복, 자동 플레이 모드로 녹화). 없는 작품은 썸네일이 천천히 움직여요(CSS)
+  const CLIPS = Object.fromEntries(['sim-race', 'track-master', 'journey-of-sunho', 'kf21-boramae', 'ragdoll-boxing', 'pendulum', 'pixel-forge', 'blacksite']
+    .map(n => ['/' + n + '/', 'assets/clips/' + n + '.mp4']));
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches, TOUCH = matchMedia('(hover: none)').matches;
+  let spinning = false;
   let mood = 'all';
   const pool = () => mood === 'all' ? WORKS : WORKS.filter(w => MOODS[mood].includes(w.url));
   const $ = id => document.getElementById(id);
@@ -84,10 +89,25 @@
     $('stageImg').src = w.thumb; $('stageImg').alt = w.title + ' 화면';
     $('stageTitle').textContent = w.title; $('stageDesc').textContent = w.desc || '';
     $('stageLink').href = $('stagePlay').href = w.url; $('stageTag').textContent = tag;
+    const v = $('stageVid'), c = CLIPS[w.url];
+    $('stageLink').classList.toggle('has-clip', !!c);
+    if (c && !spinning) { if (!v.src.endsWith(c)) { v.src = c; v.poster = w.thumb; } if (!REDUCED) v.play().catch(() => {}); }
+    else v.pause();
   };
   const filterGrid = () => document.querySelectorAll('#works .card').forEach(c =>
     c.classList.toggle('dim', mood !== 'all' && !MOODS[mood].includes(c.getAttribute('href'))));
   window.addEventListener('works-rendered', filterGrid);
+  const io = new IntersectionObserver(es => es.forEach(e => { const v = e.target; if (e.isIntersecting && !REDUCED) v.play().catch(() => {}); else v.pause(); }), { threshold: .55 });
+  window.addEventListener('works-rendered', () => document.querySelectorAll('#works .card').forEach((card, i) => {
+    const c = CLIPS[card.getAttribute('href')], th = card.querySelector('.thumb');
+    if (th.querySelector('video')) return;
+    if (!c) return th.classList.add('kb');
+    th.insertAdjacentHTML('beforeend', `<video src="${c}" muted loop playsinline preload="${i ? 'none' : 'auto'}" aria-hidden="true"></video><span class="live-chip">LIVE</span>`);
+    const v = th.querySelector('video');
+    if (i === 0 || TOUCH) io.observe(v); // 큰 칸과 터치 기기는 화면에 보이면 재생
+    else { card.addEventListener('pointerenter', () => v.play().catch(() => {})); card.addEventListener('pointerleave', () => v.pause());
+      card.addEventListener('focus', () => v.play().catch(() => {})); card.addEventListener('blur', () => v.pause()); }
+  }));
   document.querySelectorAll('.mood').forEach(b => b.addEventListener('click', () => {
     mood = b.dataset.mood;
     document.querySelectorAll('.mood').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
@@ -97,16 +117,17 @@
     const list = pool(), stage = document.querySelector('.stage');
     let n = 0, i = Math.floor(Math.random() * list.length);
     const total = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 14;
-    stage.classList.add('spinning');
+    stage.classList.add('spinning'); spinning = true;
     (function step() {
       i = (i + 1 + Math.floor(Math.random() * (list.length - 1 || 1))) % list.length;
       show(list[i], '셔플 중…');
       if (++n < total) return setTimeout(step, 40 + n * n * 2.2);
-      stage.classList.remove('spinning'); stage.classList.add('landed'); $('stageTag').textContent = '이거 어때요?';
+      stage.classList.remove('spinning'); spinning = false; show(list[i], '이거 어때요?'); stage.classList.add('landed'); $('stageTag').textContent = '이거 어때요?';
       setTimeout(() => stage.classList.remove('landed'), 600);
     })();
   });
   show(WORKS.find(w => w.url === '/sim-race/'), '추천');
+  window.dispatchEvent(new Event('works-rendered'));
  // Sim Race 는 항상 맨 위 (js/pins.js 의 TOP 과 같아야 해요)
 </script>
 <script type="module" src="js/pins.js"></script>
