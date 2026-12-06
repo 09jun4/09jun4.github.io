@@ -273,8 +273,11 @@ export class VehiclePhysics {
       const cur = gbRpm(gb.ratio());
       const upAt = es.redline * (0.62 + 0.36 * throttle);
       const downAt = es.idleRpm + (es.redline - es.idleRpm) * (0.22 + 0.32 * throttle);
+      // over-rev guard on road speed too: braking (ABS cycling) slows the driven wheels below the car
+      const roadOmega = Math.max(wheelOmega, vF / s.rear.tire.radius);
       if (cur > upAt && rpm > upAt * 0.95 && gb.gear < Math.min(gb.top, this.gearLimit)) { gb.request(gb.gear + 1, this.gearLimit); this.shiftCooldown = 0.6; }
-      else if (cur < downAt && gb.gear > 1 && gbRpm(gb.ratioOf(gb.gear - 1)) < es.redline * 0.92) { gb.request(gb.gear - 1); this.shiftCooldown = 0.45; }
+      // …and it never kicks down mid-slide (a sudden dose of engine braking on a sliding rear)
+      else if (cur < downAt && gb.gear > 1 && roadOmega * gb.ratioOf(gb.gear - 1) * RPM < es.redline * 0.92 && Math.abs(this.tel.betaDeg) < 8) { gb.request(gb.gear - 1); this.shiftCooldown = 0.45; }
     }
 
     // Clutch
@@ -307,6 +310,8 @@ export class VehiclePhysics {
       // over-rev protection: an automated clutch won't let the wheels drag the engine past the limiter
       // (a forced 1st gear at speed — GT track-limit penalty — slips until the car slows into it)
       if (Math.abs(gbRpm(ratio)) > es.limiter * 1.03) engage = 0;
+      // anti-stall: driven wheels locked under braking while the car still rolls would drag the engine dead
+      if (!this.launching && Math.abs(gbRpm(ratio)) < es.idleRpm * 0.8) engage = 0;
       if (inp.handbrake > 0.3 || this.holdClutch) engage = 0;
     }
     this.clutchEngage = engage;

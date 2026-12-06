@@ -260,7 +260,8 @@ export class AIDriver implements Steppable {
     this.wasBraking = braking;
     if (this.t > this.mistakeUntil) this.mistake = 1;
     vT *= this.mistake;
-    if (Math.abs(me.u) > line.lim + 2.5) vT *= 0.85; // off the road: less grip, be careful
+    const offRoad = Math.abs(me.u) > line.lim + 2.5;
+    if (offRoad) vT *= 0.85; // off the road: less grip, be careful
     vT = Math.min(vT, vCap);
     // reaction delay: act on what they saw `react` seconds ago (only when it's slower — braking late)
     this.delayed.push(vT);
@@ -274,6 +275,7 @@ export class AIDriver implements Steppable {
     if (err > 0) thr = Math.min(1, 0.35 + err * 0.3);
     else if (err > -1.2) thr = Math.max(0, 0.35 + err * 0.3);
     else brk = Math.min(1, (-err - 1.2) * 0.45 + 0.25);
+    if (offRoad) brk = Math.min(brk, 0.3); // …and no stamping on the brakes with wheels on the kerb/grass mid-corner
     // throttle discipline by feel: ease off when the driven wheels spin or the rear steps out
     // (ρ = combined slip / peak slip of the driven tires: what a driver feels through the seat)
     const r = car.tel.rho, drv = car.spec.drive.layout;
@@ -283,6 +285,11 @@ export class AIDriver implements Steppable {
     thr = Math.min(thr, this.thrCap);
     const ab = Math.abs(car.tel.betaDeg);
     if (ab > 7 && v > 8) thr *= Math.max(0, 1 - (ab - 7) / 8);
+    // …but a lift-off slide (tail out with the driven rear wheels engine-braking) is caught with a
+    // little balancing throttle, not by lifting further
+    // (κ tells them apart: in a power slide the driven wheels spin, in a lift-off slide they don't)
+    const spin = Math.max(car.tel.kappa[2], car.tel.kappa[3]);
+    if (ab > 7 && v > 8 && !brk && drv !== 'FWD' && spin < 0.06) thr = Math.max(thr, 0.22);
     thr = Math.min(1, Math.max(0, thr + (this.rand() - 0.5) * 0.04 * this.d.noise * this.p.noise));
     inp.throttle = thr;
     inp.brake = brk;

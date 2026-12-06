@@ -78,10 +78,16 @@ export function speedProfile(line: RacingLine, spec: VehicleSpec, setup: Setup, 
   const lat = (t: typeof spec.front.tire) => t.mu * (t.latMu ?? 1); // cornering grip (drag radials have less sideways)
   // the axles share the corner, but a much weaker axle (drag radials sideways, skinny fronts) limits it
   const lf = lat(spec.front.tire), lr = lat(spec.rear.tire);
-  const mu = 0.86 * (Math.abs(lf - lr) < 0.05 * Math.min(lf, lr) ? (lf + lr) / 2 : Math.min(lf, lr)) * grip;
+  // ponytail: drag setups (soft rear bar → the fronts take the load transfer and lose grip to load
+  // sensitivity) corner below the usual 0.86 × μ; a flat caution factor for now. Upgrade: per-axle
+  // load transfer from the roll-stiffness split.
+  const dragSetup = spec.category === 'drag' ? 0.93 : 1;
+  const mu = 0.86 * dragSetup * (Math.abs(lf - lr) < 0.05 * Math.min(lf, lr) ? (lf + lr) / 2 : Math.min(lf, lr)) * grip;
   const a = spec.aero;
   const cl = Math.max(0, a.clAFront + a.clARear + a.wingClPerDeg * setup.wing);
   const cd = a.cdA + a.wingCdPerDeg * setup.wing;
+  // ponytail: downforce shared over the whole car. A strongly rear-biased car would need it per axle
+  // (the nose sets the limit at speed); tried, but it shifted every car's braking points — cars keep a balanced aero instead
   const c = (0.5 * RHO * cl) / m; // downforce per v² per kg
   const P = dyno(spec).ps * 735.5 * 0.82 * spec.gearbox.efficiency; // average usable power across a gear
   const driven = spec.drive.layout === 'AWD' ? 1 : spec.drive.layout === 'RWD' ? 1 - spec.frontWeight + 0.08 : spec.frontWeight - 0.06;

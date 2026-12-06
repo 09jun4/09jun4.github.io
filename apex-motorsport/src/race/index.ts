@@ -20,12 +20,15 @@ export const EVENT_INFO: Record<EventKind, { name: string; desc: string; track: 
 
 export function createRace(kind: EventKind, g: Game, s: Settings, base: VehicleSpec): Race | null {
   if (kind === 'drag') return new DragRace(g, { opponent: base, level: s.aiLevel, launchControl: s.launchControl });
+  // circuit fields: same class, minus spool-axle dragsters (a solid rear axle plows through every
+  // hairpin — a straight-line car), unless it is the player's own
+  const circuitField = () => VEHICLES.filter((v) => v.category === base.category && v.drive.rear?.type !== 'spool');
   if (kind === 'gt') {
-    const same = VEHICLES.filter((v) => v.category === base.category);
+    const same = circuitField();
     return new CircuitRace(g, { laps: s.laps, level: s.aiLevel, field: [...same.filter((v) => v.id !== base.id), base] });
   }
   if (kind === 'sprint') {
-    const street = VEHICLES.filter((v) => v.category === base.category);
+    const street = circuitField();
     return new CircuitRace(g, { laps: 1, cars: 6, level: s.aiLevel, field: [...street.filter((v) => v.id !== base.id), base] });
   }
   if (kind === 'drift') return new DriftRace(g);

@@ -4,7 +4,7 @@
 타이어·서스펜션·구동계·공기역학을 매 스텝 직접 계산해요.
 주소: https://09jun4.github.io/apex-motorsport/
 
-> 지금 상태: **Phase 3** (물리 코어 + 테스트 트랙 + 튜닝, 차 3대). AI, 레이스 모드, 커리어는 다음 Phase에서 만들어요.
+> 지금 상태: **Phase 5** (물리 코어 + 튜닝 + AI + 레이스 4종, 차 15대). 커리어·상금·구매는 Phase 6에서 만들어요.
 
 ## 개발 · 빌드
 
@@ -42,6 +42,8 @@ src/
   vehicles/  types.ts(사양·세팅 타입) · data/*.ts(차별 수치) · index.ts
   tuning/    Tuning.ts(부품 17종 × 5등급 → 실제 사양, 세팅 범위·검증, 다이노·기어 계산)
   tracks/    TrackBuilder(웨이포인트 → 아크 필렛 → 리본 메시) · TestTrack(테스트 시설) · TrackPhysics(트랙 물리 월드, 레이싱 라인)
+             Circuits(서킷 5개) · DragStrip(1/4마일) · City(밤의 도시 스프린트) · Garage(주차타워 드리프트)
+  race/      Race(공통) · DragRace(트리, RT·ET·트랩) · CircuitRace(GT·스프린트, 트랙 리밋) · DriftRace(채점)
   ai/        RacingLine(최소 곡률 라인 + 속도 프로필) · AIDriver(GT AI, RaceField 순위·LOD)
              DragDriver(반응·런치·수동 변속) · DriftDriver(실험: 원 선회 드리프트)
   render/    Renderer(하늘·IBL·그림자) · TrackView · VehicleView(임시 모델 + GLB 교체) · CameraRig · Textures
@@ -49,7 +51,7 @@ src/
   ui/        Menu · Garage(부품·세팅·다이노) · Hud(계기판, 경고, 텔레메트리) · Touch
   audio/     EngineAudio(실린더 수·점화 순서별 합성음, 터보, 타이어, 바람)
   save/      Save(localStorage, 게스트 → 계정 옮기기) · Cloud(Firebase 구글 로그인 + Firestore)
-tests/       physics.test.ts · tuning.test.ts · track.test.ts · ai.test.ts · harness.ts · ai-lab.ts
+tests/       physics · tuning · track · ai · drift · cars (.test.ts) · harness.ts · ai-lab.ts
 ```
 
 ## 물리 메모
@@ -76,7 +78,7 @@ tests/       physics.test.ts · tuning.test.ts · track.test.ts · ai.test.ts ·
 - **다이노 · 기어 그래프**: 순정과 튜닝 후의 출력·토크 곡선, 기어별 최고 속도.
 - 지금은 부품을 자유롭게 바꿀 수 있어요. 가격·구매는 커리어(Phase 6)에서 붙여요.
 
-## 자동 테스트 결과 (`npm test`, 50개 통과)
+## 자동 테스트 결과 (`npm test`, 82개 통과)
 
 | 항목 | Corsa M8 (MR V8) | Hayate S2 (FR 터보) | Strix RS4 (AWD 터보) |
 |---|---|---|---|
@@ -107,12 +109,37 @@ tests/       physics.test.ts · tuning.test.ts · track.test.ts · ai.test.ts ·
 | 경량화·엔진 Racing + 타이어 Sport (FR) | 0→100 6.92 → 6.12 s |
 | 에어로 Racing (GT) | 같은 속도의 다운포스 1.2배 이상 |
 
+## 차 15대 (Phase 5)
+
+모두 가상의 차예요(실제 차 이름·로고 없음). 수치는 그 차급의 그럴듯한 추정값이에요. 아래는 `npm test`와 같은 조건(평지, TCS 켬)에서 잰 값이에요.
+
+| 차 | 엔진 · 구동 | 무게 | 최고출력 | 0→100 | 1/4마일 | 스키드패드 | 성격 |
+|---|---|---|---|---|---|---|---|
+| Varenna Corsa M8 | 4.5L V8 NA (flat-plane) · RWD | 1450 kg | 569 PS | 4.3 s | 11.88 s @ 214 km/h | 1.07 g | 고회전에 출력이 몰린 미드십 |
+| Brightwell Arden GT-V | 5.2L V8 NA (crossplane) · RWD | 1620 kg | 550 PS | 4.9 s | 12.57 s @ 202 km/h | 1.04 g | 길고 안정적, 진입은 차분하게 |
+| Aurelle Kestrel V6T | 3.0L V6 Twin Turbo · RWD | 1420 kg | 604 PS | 4.3 s | 11.68 s @ 219 km/h | 1.07 g | 다운포스 최대, 3000rpm부터 토크 벽 |
+| Lindqvist Tessera 6RS | 4.0L Flat-6 NA · RWD | 1450 kg | 506 PS | 4.2 s | 11.89 s @ 207 km/h | 1.05 g | 트랙션·제동 최고, 스로틀 떼면 꼬리가 돎 |
+| Halden Meridian 30T | 3.0L I6 Twin Turbo · RWD | 1640 kg | 526 PS | 5.8 s | 13.37 s @ 196 km/h | 1.00 g | 평평한 토크, 언더스티어로 알려 주는 쉬운 GT |
+| Morrow Ravager SC | 6.2L V8 Supercharged · RWD | 1945 kg | 1063 PS | 4.1 s | 11.31 s @ 228 km/h | 0.87 g | 지연 없는 블로어 토크, 출발이 전부 |
+| Kurogane Raiden T6 | 3.0L I6 Big Single Turbo · RWD | 1480 kg | 730 PS | 3.9 s | 11.27 s @ 226 km/h | 0.82 g | 빅터보 래그 뒤 폭발, 출발 rpm이 관건 |
+| Halden Strix RS4 | 2.0L I4 Big Turbo · AWD | 1560 kg | 366 PS | 5.6 s | 13.88 s @ 176 km/h | 0.92 g | 네 바퀴 트랙션, 부스트가 늦음 |
+| Sorrel Volta R | 2.0L I4 Turbo · FWD | 1340 kg | 345 PS | 5.1 s | 13.13 s @ 184 km/h | 0.95 g | 출발 때 앞이 가벼워져 휠스핀과 싸움 |
+| Morrow Tempest PM | 8.2L V8 Twin Turbo · RWD | 1200 kg | 2630 PS | 2.1 s | 7.58 s @ 361 km/h | 0.56 g | 약 2600마력 직선 전용(서킷 AI에선 제외) |
+| Kurogane Hayate S2 | 2.0L I4 Turbo · RWD | 1240 kg | 261 PS | 6.9 s | 15.06 s @ 167 km/h | 0.89 g | 가볍고 좁은 타이어, 쉽게 미끄러짐 |
+| Mizuchi RZ-7 | 1.3L Twin-Rotor Seq. Turbo · RWD | 1310 kg | 266 PS | 6.4 s | 14.63 s @ 166 km/h | 0.91 g | 회전 질량 최소(가장 빨리 도는 엔진), 50:50 |
+| Aster Fennec S | 2.4L Flat-4 NA · RWD | 1290 kg | 219 PS | 7.8 s | 15.68 s @ 158 km/h | 0.86 g | 낮은 그립·낮은 출력, 연습용 |
+| Takara Nimbus RT | 2.5L Flat-4 Turbo · AWD | 1520 kg | 316 PS | 5.6 s | 13.78 s @ 169 km/h | 0.92 g | 잘 안 미끄러지고 스로틀로 끌고 나감 |
+| Stellwag Baron 550 | 4.4L V8 Twin Turbo · RWD | 1980 kg | 563 PS | 6.1 s | 13.78 s @ 190 km/h | 0.94 g | 요 관성 최대, 길고 매끈한 슬라이드 |
+
+자동 테스트(`tests/cars.test.ts`)로 확인하는 성격: FWD 해치는 출발에서 앞바퀴만 헛돌고, 리어 엔진 Tessera가 뒤 하중 비율 1위, 롱휠베이스 Baron이 핸들 입력에 가장 늦게 반응(요 관성), 로터리 RZ-7이 공회전에서 rpm이 가장 빨리 올라가요. 모든 GT가 모든 스트리트 차보다 스키드패드 횡가속도가 높아요.
+
 ## 차 모델 넣기 (GLB)
 
 지금 차 모양은 옆모습 단면을 늘린 임시 모델이에요. `models/<차 id>.glb` 파일을 넣으면 그 모델이 자동으로 쓰여요.
 물리는 모델을 읽지 않으니 모델을 바꿔도 주행 특성은 그대로예요.
 
-- 차 id: `gt-mid-v8`, `street-fr-90s`, `drag-awd-sedan` (`src/vehicles/data/`)
+- 차 id: `src/vehicles/data/` 파일 이름과 같아요 (예: `gt-mid-v6t`, `drag-pro-mod`, `street-rotary-fr`). 지금은 `drag-sc-v8.glb` 한 대만 실제 모델이에요.
+- 바퀴 노드는 `Wheel_FL`처럼 대문자여도 되고, 돌아가는 부분을 `Wheel_FL_Spin` 자식으로 따로 둬도 돼요. `Paint` 재질은 차 색으로 바뀌어요.
 - 방향: 앞 +Z, 위 +Y, 원점은 휠베이스 가운데의 지면, 단위 m
 - 선택 노드: `wheel_FL`, `wheel_FR`, `wheel_RL`, `wheel_RR` (기본 바퀴 대신 돌아가요), `wing` (윙 각도 세팅으로 회전)
 - 콕핏 시점에서는 모델을 그대로 보여 주니 실내가 있는 모델이 좋아요.
@@ -155,7 +182,20 @@ AI 차는 플레이어 차와 **똑같은 `VehiclePhysics`** 이고, 페달·핸
 | 드리프트 (FR, 반지름 22 m, 목표 20°) | 평균 β 19.3°, 궤도 오차 0.84 m, 스핀 0회, 슬라이드 유지 41% |
 
 게임에서는 메뉴의 **AI 상대(0~7대)·AI 난이도**를 고르면 같은 차의 순정 버전들이 색만 다르게 앞쪽 그리드에 서고, 3-2-1 카운트다운 뒤 출발해요. 계기판 왼쪽 위에 순위(POS)가 보여요.
-아직 레이스 규칙(완주 랩 수, 결과 화면, 트랙 리밋)은 없어요 — Phase 5.
+
+## 레이스 (Phase 5)
+
+| 모드 | 코스 | 규칙 · 결과 |
+|---|---|---|
+| 드래그 | 1/4마일 드래그웨이 | 크리스마스 트리, 반응 시간(RT)·60 ft·ET·트랩 속도, 부정 출발. 상대는 같은 차의 드래그 AI |
+| GT 레이스 | 서킷 5개 중 선택 | 8대 · 2~3랩, 같은 카테고리 차들(스풀 차축 드래그카 제외), 트랙 리밋 위반 시 시간 페널티 |
+| 시티 스프린트 | 밤의 도시(교차로·고가·지하차도) | 6대 · 1랩, 결승선 먼저 |
+| 주차타워 드리프트 | 옥상 주차면 → 2.5바퀴 헬릭스 → 1층 S자 → 2층까지 올라오는 램프 | 점수 = 220/s × 각도 × 속도 × 라인 × 벽 근접. 체인(1.2초 안에 다시 미끄러지면 연결) 배율 최대 ×4, 트랜지션 보너스, 스핀 −300·체인 소멸, 벽 접촉은 체인을 배율 없이 정산 |
+
+이번 Phase에서 고친 AI·구동계:
+- 드래그 AI: 타이어 그립 한계에 맞춘 피드포워드 스로틀 + 휠스핀 보정. 저속에서 슬립 비율이 터지는 것을 휠스핀으로 오해하지 않고, 바퀴만 헛도는 동안에는 변속하지 않아요. 출발 rpm은 엔진 토크 정점에 맞춰요.
+- GT AI: 스로틀을 떼서 생긴 슬라이드(리어가 헛돌지 않음)는 살짝 스로틀로 잡고, 코스 밖으로 나가도 브레이크를 꽉 밟지 않아요.
+- 자동 클러치: 제동 중 구동 바퀴가 잠기면 클러치를 열어 시동 꺼짐을 막아요(전에는 엔진이 0rpm까지 끌려가 뒤가 잠겼어요). 자동 변속은 슬라이드 중에 저단으로 내리지 않고, 과회전 판단에 차속도 써요.
 
 ## 개발 계획
 
@@ -165,6 +205,6 @@ AI 차는 플레이어 차와 **똑같은 `VehiclePhysics`** 이고, 페달·핸
 | 2 | 테스트 트랙(서킷 + 스키드패드·슬라럼·제동 구역·젖은 구간), 렌더링, 카메라 4종, HUD·텔레메트리, 엔진 사운드, 키보드·터치, 저장·로그인, 차 3대 | 완료 |
 | 3 | 튜닝: 부품 17종 × 5등급, 세팅 17항목(주행 중 즉시 적용), 다이노·기어 그래프, 튜닝 전후 자동 테스트 | 완료 |
 | 4 | AI: 같은 물리를 쓰는 GT AI(레이싱 라인, 제동 지점, 추월·방어·회피, 성향 5종, 난이도 4단계, LOD), 드래그 AI, 드리프트 AI(실험), 연습 주행에 AI 상대 | 완료 |
-| 5 | 레이스: 드래그(1/4마일, H패턴 수동 변속) → GT(8대, 2~3랩, 트랙 리밋 페널티, 서킷 5개) → 시티 스프린트 → 주차장 드리프트. 카테고리별 나머지 차 12대 | 예정 |
+| 5 | 레이스: 드래그(1/4마일, H패턴 수동 변속) → GT(8대, 2~3랩, 트랙 리밋 페널티, 서킷 5개) → 시티 스프린트 → 주차타워 드리프트. 차 15대(카테고리별 5대) | 완료 |
 | 6 | UI·커리어: 카테고리별 커리어, 상금·구매, 결과 화면, 랭킹 | 예정 |
 | 7 | 공간 음향·도플러, 최적화, 실제 차 모델(GLB) 교체 | 예정 |
