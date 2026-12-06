@@ -3,10 +3,14 @@
 // throttle = how far the rear is out: more power → more rear slip → more angle.
 // Initiation is a power-over with a short handbrake flick, as a driver would.
 // Same inputs as the player; aids off.
+// On the drift model (the garage event) a slide is the handbrake held with steer: steering sets
+// how hard the path turns (feed-forward v²κ + cross-track error), throttle sets the speed and so
+// the lock needed, which is the angle (the same PI on β).
 import type { Steppable } from '../physics/PhysicsWorld';
 import type { VehiclePhysics } from '../physics/VehiclePhysics';
 import { pursuit, rng, wheelCmd, type Difficulty } from './AIDriver';
 import type { RacingLine } from './RacingLine';
+import { driftTurnAccel } from '../physics/DriftModel';
 
 const DRIFT: Record<Difficulty, { kp: number; ki: number; noise: number; lag: number }> = {
   beginner: { kp: 0.02, ki: 0.01, noise: 0.25, lag: 0.25 },
@@ -77,6 +81,20 @@ export class DriftDriver implements Steppable {
     // turning left means sliding with β < 0 (velocity to the right of the nose)
     const beta = -this.dir * tel.betaDeg; // + = sliding the right way
     this.betaSeen += (beta - this.betaSeen) * Math.min(1, dt / this.d.lag);
+    if (car.model === 'drift') {
+      if (car.gearbox.target !== this.gear && !car.gearbox.shifting) inp.gear = this.gear;
+      const p = pts[best], e = (car.pos.x - p.x) * p.nx + (car.pos.z - p.z) * p.nz; // + = left of the path
+      const sliding = v > 9;
+      inp.handbrake = sliding ? 1 : 0;
+      inp.steer = sliding
+        ? Math.max(-1, Math.min(1, (v * v * pts[j].curv) / driftTurnAccel(car) - 0.08 * e + (this.rand() - 0.5) * this.d.noise * 0.1))
+        : wheelCmd(car, pursuit(car, pts[j].x, pts[j].z, v * p.curv, 1));
+      const err = this.betaRef - this.betaSeen;
+      this.integ = Math.max(-20, Math.min(20, this.integ + err * dt));
+      inp.throttle = sliding ? Math.max(0, Math.min(1, 0.45 + this.d.kp * err + this.d.ki * this.integ)) : 0.7;
+      inp.brake = 0;
+      return;
+    }
     const delta = pursuit(car, pts[j].x, pts[j].z, v * pts[best].curv, 1) + (this.rand() - 0.5) * this.d.noise * 0.05;
     inp.steer = wheelCmd(car, delta);
 

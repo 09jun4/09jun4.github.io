@@ -1,6 +1,6 @@
 // Rapier world + track surfaces + the fixed-rate step that drives every vehicle.
-// Rapier handles rigid-body integration and car↔wall / car↔car contacts;
-// wheels are raycasts handled by VehiclePhysics.
+// Rapier finds the contacts (car↔wall, car↔car, cones) and integrates the cones;
+// the cars integrate themselves (VehiclePhysics + its driving models).
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { V3 } from './math';
 
@@ -49,7 +49,11 @@ export class PhysicsWorld {
   readonly world: RAPIER.World;
   readonly dt: number;
   readonly bodies: Steppable[] = [];
+  /** car collider handle → its car (contacts between cars) */
+  readonly cars = new Map<number, import('./VehiclePhysics').VehiclePhysics>();
   private surfaceOf = new Map<number, Surface>();
+  /** ground meshes: the wheels ride on them, car contacts with them are ignored */
+  readonly ground = new Set<number>();
   private ray: RAPIER.Ray;
   private hit: WheelHit = { dist: 0, nx: 0, ny: 1, nz: 0, surface: SURFACES.asphalt };
   stepCount = 0;
@@ -73,6 +77,7 @@ export class PhysicsWorld {
       .setCollisionGroups(groups(G_TRACK, 0xffff));
     const c = this.world.createCollider(desc);
     this.surfaceOf.set(c.handle, surface);
+    this.ground.add(c.handle);
     return c;
   }
 

@@ -21,7 +21,7 @@ const DIFF: Record<Difficulty, { grip: number; brake: number; line: number; reac
   beginner: { grip: 0.8, brake: 0.72, line: 0.55, react: 0.35, noise: 1 },
   intermediate: { grip: 0.88, brake: 0.82, line: 0.8, react: 0.25, noise: 0.6 },
   advanced: { grip: 0.93, brake: 0.88, line: 0.9, react: 0.15, noise: 0.35 },
-  expert: { grip: 0.99, brake: 0.97, line: 1, react: 0.06, noise: 0.15 },
+  expert: { grip: 0.95, brake: 0.97, line: 1, react: 0.06, noise: 0.15 },
 };
 // pass: willingness to go for a gap; gap: following distance (s); defend: chance to cover the inside;
 // mistake: chance per braking zone; smooth: input smoothing (higher = gentler inputs)

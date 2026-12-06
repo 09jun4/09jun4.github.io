@@ -74,15 +74,15 @@ const RHO = 1.225, G = 9.81;
 export function speedProfile(line: RacingLine, spec: VehicleSpec, setup: Setup, grip: number, brake: number): Float64Array {
   const { pts } = line, n = pts.length;
   const m = spec.mass;
-  // effective lateral friction of a car on these tires (load sensitivity, slip balance): ~0.86 × tire μ (measured: the GT car holds ~1.15 g on μ 1.24 tires; this leaves a margin)
+  // effective lateral friction of a car on these tires (load sensitivity, slip balance): ~0.82 × tire μ (measured on the grip model: the GT car holds ~1.05 g on μ 1.24 tires; this leaves a margin)
   const lat = (t: typeof spec.front.tire) => t.mu * (t.latMu ?? 1); // cornering grip (drag radials have less sideways)
   // the axles share the corner, but a much weaker axle (drag radials sideways, skinny fronts) limits it
   const lf = lat(spec.front.tire), lr = lat(spec.rear.tire);
   // ponytail: drag setups (soft rear bar → the fronts take the load transfer and lose grip to load
-  // sensitivity) corner below the usual 0.86 × μ; a flat caution factor for now. Upgrade: per-axle
+  // sensitivity) corner below the usual 0.82 × μ; a flat caution factor for now. Upgrade: per-axle
   // load transfer from the roll-stiffness split.
   const dragSetup = spec.category === 'drag' ? 0.93 : 1;
-  const mu = 0.86 * dragSetup * (Math.abs(lf - lr) < 0.05 * Math.min(lf, lr) ? (lf + lr) / 2 : Math.min(lf, lr)) * grip;
+  const mu = 0.82 * dragSetup * (Math.abs(lf - lr) < 0.05 * Math.min(lf, lr) ? (lf + lr) / 2 : Math.min(lf, lr)) * grip;
   const a = spec.aero;
   const cl = Math.max(0, a.clAFront + a.clARear + a.wingClPerDeg * setup.wing);
   const cd = a.cdA + a.wingCdPerDeg * setup.wing;

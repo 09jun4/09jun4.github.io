@@ -167,6 +167,7 @@ describe('drag AI', () => {
       const res = [];
       for (const diff of DIFFICULTIES) {
         const { pw, car } = await rig(spec);
+        car.model = 'drag'; // the drag event's physics
         const d = new DragDriver(car, { x: 0, z: 0, dx: 0, dz: 1 }, diff, 'technical', 1);
         pw.bodies.unshift(d);
         for (let k = 0; k < 120; k++) pw.step();
@@ -185,7 +186,7 @@ describe('drag AI', () => {
         expect(res[k].total).toBeLessThan(res[k - 1].total + 0.15);
         expect(res[k].err).toBeLessThanOrEqual(res[k - 1].err);
       }
-      expect(res[3].total).toBeLessThan(res[0].total - 0.25);
+      expect(res[3].total).toBeLessThan(res[0].total - 0.2); // reaction alone is 0.18 s
       res.forEach((r, k) => (sum[k] += r.total));
     }
     log('mean', sum.map((t, k) => `${DIFFICULTIES[k]} ${(t / VEHICLES.length).toFixed(2)}s`).join(' | '));
@@ -196,6 +197,7 @@ describe('drag AI', () => {
 describe('drift AI (experimental)', () => {
   test('FR car: follows a 22 m circle sideways at about the target angle, no spin', async () => {
     const { pw, car } = await rig(streetFr90s);
+    car.model = 'drift'; // the garage event's physics
     const c = circleLine(0, 0, 22, true);
     car.reset({ x: c.pts[0].x, y: streetFr90s.cgHeight + 0.05, z: c.pts[0].z }, Math.atan2(c.pts[1].x - c.pts[0].x, c.pts[1].z - c.pts[0].z));
     const d = new DriftDriver(car, c, 'expert', 20, 13);

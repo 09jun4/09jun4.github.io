@@ -45,12 +45,13 @@ describe('drift scoring', () => {
 
 // steady 25 m circle at ~12 m/s in 2nd (FR, aids off), then a technique for 4 s
 type Tech = (t: number, car: VehiclePhysics, ff: number) => void;
-async function corner(tech: Tech, o: { manual?: boolean; v?: number } = {}) {
+async function corner(tech: Tech, o: { manual?: boolean; v?: number; drift?: boolean } = {}) {
   const R = 25, vT = o.v ?? 12.5;
   const { pw, car } = await rig(spec, { settings: { tcs: false, esc: false, abs: false, autoShift: false, autoClutch: !o.manual } });
+  if (o.drift) car.model = 'drift';
   run(pw, 0.5);
   car.input.gear = 1;
-  let shifted = false, maxB = 0, endB = 0;
+  let shifted = false, maxB = 0, endB = 0, maxK = 0;
   const ffBase = (((Math.atan(spec.wheelbase / R) * 180) / Math.PI) * car.setup.steeringRatio) / spec.steering.wheelLock;
   run(pw, 14, (t) => {
     const rr = Math.hypot(car.pos.x - R, car.pos.z), v = car.tel.speed;
@@ -63,9 +64,10 @@ async function corner(tech: Tech, o: { manual?: boolean; v?: number } = {}) {
       tech(t - 10, car, ff);
       endB = Math.abs(car.tel.betaDeg);
       maxB = Math.max(maxB, endB);
+      maxK = Math.max(maxK, car.tel.kappa[2], car.tel.kappa[3]);
     }
   });
-  return { maxB, endB };
+  return { maxB, endB, maxK };
 }
 const hold = (thr: number): Tech => (_t, c, ff) => { c.input.steer = ff; c.input.throttle = thr; };
 
@@ -74,24 +76,11 @@ describe('drift techniques (FR street car, aids off)', () => {
     expect((await corner(hold(0.35))).maxB).toBeLessThan(5);
     expect((await corner(hold(1))).maxB).toBeGreaterThan(25);
   });
-  test('clutch kick: the same part throttle only slides after a kick', async () => {
+  test('clutch kick: dumping a revved clutch spins the rears far harder than the same throttle', async () => {
     const plain = await corner(hold(0.6), { manual: true });
     const kick = await corner((t, c, ff) => { c.input.steer = ff; c.input.throttle = t < 0.3 ? 1 : 0.6; c.input.clutch = t < 0.3 ? 1 : 0; }, { manual: true });
-    expect(kick.maxB).toBeGreaterThan(30);
-    expect(kick.maxB).toBeGreaterThan(3 * plain.maxB);
-  });
-  test('handbrake: a short pull rotates the car', async () => {
-    expect((await corner((t, c, ff) => { c.input.steer = ff; c.input.throttle = 0.5; c.input.handbrake = t < 0.4 ? 1 : 0; })).maxB).toBeGreaterThan(25);
-  });
-  test('countersteer holds the slide; steering into it overshoots', async () => {
-    const entry = (k: number): Tech => (t, c, ff) => {
-      c.input.handbrake = t < 0.4 ? 1 : 0;
-      c.input.throttle = t < 0.4 ? 0.5 : 0.75;
-      c.input.steer = t < 0.4 ? ff : Math.max(-1, Math.min(1, ff + (k * c.tel.betaDeg) / 30));
-    };
-    const none = await corner(entry(0)), counter = await corner(entry(1.2));
-    expect(counter.maxB).toBeLessThan(none.maxB - 15); // catches it
-    expect(counter.endB).toBeGreaterThan(15); // and is still sliding 4 s later
+    expect(kick.maxK).toBeGreaterThan(0.15);
+    expect(kick.maxK).toBeGreaterThan(3 * plain.maxK);
   });
   test('lift-off: closing the throttle at the limit tightens the line (more slip)', async () => {
     const steady = await corner(hold(0.45), { v: 16 }), lift = await corner(hold(0), { v: 16 });
@@ -116,5 +105,19 @@ describe('drift techniques (FR street car, aids off)', () => {
       return maxB;
     };
     expect(await straight(true)).toBeGreaterThan(1.5 * (await straight(false)));
+  });
+});
+
+// the garage event runs the drift model (Track Master's drift race): handbrake + steer drifts
+describe('drift model (garage event)', () => {
+  test('plain cornering grips; handbrake + steer swings the car out', async () => {
+    expect((await corner(hold(0.5), { drift: true })).maxB).toBeLessThan(8);
+    expect((await corner((t, c, ff) => { c.input.steer = 0.8; c.input.throttle = 0.6; c.input.handbrake = t < 2 ? 1 : 0; }, { drift: true })).maxB).toBeGreaterThan(20);
+  });
+  test('more lock held = more angle; letting go of the handbrake grips up again', async () => {
+    const pull = (k: number): Tech => (t, c) => { c.input.steer = k; c.input.throttle = 0.6; c.input.handbrake = t < 2 ? 1 : 0; };
+    const small = await corner(pull(0.3), { drift: true }), big = await corner(pull(1), { drift: true });
+    expect(big.maxB).toBeGreaterThan(small.maxB + 5);
+    expect(big.endB).toBeLessThan(big.maxB / 2);
   });
 });

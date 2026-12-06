@@ -15,9 +15,9 @@ const log = (...a: unknown[]) => console.log('[tuning]', ...a);
 async function skidpad(spec: VehicleSpec, setup?: (s: Setup) => void, R = 40) {
   const { pw, car } = await rig(spec, { setup, settings: { tcs: false, esc: false } });
   run(pw, 1);
-  let vT = 5, maxLat = 0, roll = 0, aF = 0, aR = 0, n = 0;
+  let vT = 12, maxLat = 0, roll = 0, aF = 0, aR = 0, n = 0;
   run(pw, 60, () => {
-    vT += 0.25 / 120;
+    vT += 0.25 / 120; // starts at 12 m/s: 60 s then reaches ~1.4 g on R 40
     const rr = Math.hypot(car.pos.x - R, car.pos.z), v = car.tel.speed;
     const ff = (((Math.atan(spec.wheelbase / R) * 180) / Math.PI) * car.setup.steeringRatio) / spec.steering.wheelLock;
     car.input.steer = Math.max(-1, Math.min(1, ff + (rr - R) * 0.08));

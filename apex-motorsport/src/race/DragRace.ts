@@ -1,5 +1,7 @@
-// 1/4 mile drag race against one AI car. The player always shifts by hand (H-pattern
-// lever / number keys); the clutch is auto or a pedal. Sportsman tree: staged → three
+// 1/4 mile drag race against one AI car, on the drag model (the Demon 170 dyno drivetrain).
+// With auto shift off the player shifts by hand (H-pattern lever / number keys) and the clutch
+// is auto or a pedal; with auto shift on the car gets the dyno's torque converter + automatic.
+// Sportsman tree: staged → three
 // ambers 0.5 s apart → green. Leaving before the green is a red light.
 // Timing like a real dragway: RT (green → the car rolls out of the stage beam), ET from
 // that moment to the finish line, splits at 60 / 330 / 660 / 1000 ft, trap speed over
@@ -50,15 +52,18 @@ export class DragRace extends Race {
   private grinds = 0;
   private clutchEl: HTMLElement | null = null;
   private status = '';
+  private auto: boolean;
 
   constructor(g: Game, private o: DragOptions) {
     super(g);
     const car = g.car, s = car.spec;
-    Object.assign(car.settings, { autoShift: false });
+    this.auto = car.settings.autoShift;
+    car.model = 'drag';
     const front = s.wheelbase * (1 - s.frontWeight); // CG → front axle
     const z0 = -front - s.front.tire.radius - 0.05;
     g.place(-LANE_U, z0, 0);
     const opp = g.addCar(o.opponent, defaultSetup(o.opponent), { abs: true, tcs: false, esc: false, autoShift: false, autoClutch: true }, LANE_U, -o.opponent.wheelbase * (1 - o.opponent.frontWeight) - o.opponent.front.tire.radius - 0.05, 0, 0xe8e8e8);
+    opp.model = 'drag';
     this.driver = new DragDriver(opp, { x: LANE_U, z: 0, dx: 0, dz: 1 }, o.level, 'technical', o.seed ?? 1);
     // the driver sets the AI's pedals, then this race (it stops a finished AI and arms the player's car)
     g.pw.bodies.unshift(this.driver, this);
@@ -68,8 +73,9 @@ export class DragRace extends Race {
     this.buildTree();
     this.lever = new HShifter(g.hud.root, s.gearbox.ratios.length, (gear) => this.shift(gear), matchMedia('(pointer: coarse)').matches);
     this.lever.show(1);
-    if (!car.settings.autoClutch) this.clutchPedal();
-    g.hud.toast(car.settings.autoClutch ? '브레이크(S)를 밟고 W로 회전수를 올려 두세요 — 초록불에 브레이크를 놓아요' : '클러치(Z)를 밟고 W로 회전수를 올려 두세요 — 초록불에 클러치를 떼요', 4.5);
+    if (this.auto) this.lever.root.hidden = true;
+    if (!car.settings.autoClutch && !this.auto) this.clutchPedal();
+    g.hud.toast(this.auto ? '자동 변속(토크 컨버터) — 브레이크를 밟은 채 W로 스톨 회전수까지 올리고, 초록불에 브레이크를 놓아요' : car.settings.autoClutch ? '브레이크(S)를 밟고 W로 회전수를 올려 두세요 — 초록불에 브레이크를 놓아요' : '클러치(Z)를 밟고 W로 회전수를 올려 두세요 — 초록불에 클러치를 떼요', 4.5);
   }
 
   private buildTree() {

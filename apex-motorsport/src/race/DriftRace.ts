@@ -45,10 +45,11 @@ export class DriftRace extends Race {
   constructor(g: Game) {
     super(g);
     const p = g.track.path[4];
+    g.car.model = 'drift';
     g.place(p.x, p.z, Math.atan2(p.dx, p.dz), p.y);
     this.s = p.s;
     g.pw.bodies.unshift(this);
-    g.hud.toast(`${g.track.name} · 출발선을 지나면 채점 시작${g.car.settings.tcs || g.car.settings.esc ? ' · TCS/ESC를 끄면 미끄러지기 쉬워요' : ''}`, 4);
+    g.hud.toast(`${g.track.name} · 출발선을 지나면 채점 시작 · 스페이스(핸드브레이크)를 누른 채 방향키로 드리프트`, 4);
   }
 
   private say(text: string, t = 1.2) { this.flash = text; this.flashT = t; }
@@ -79,7 +80,7 @@ export class DriftRace extends Race {
     this.t += dt;
     if (this.s >= track.finishS || this.t > 240) { this.bank(); this.finish(); return; }
 
-    const lv = car.body.linvel(), v = Math.hypot(lv.x, lv.z);
+    const lv = car.vel, v = Math.hypot(lv.x, lv.z);
     const beta = car.tel.betaDeg, ab = Math.abs(beta);
     const grounded = car.tel.surface.some((s) => s !== 'air');
     // wall hit: a sudden loss of speed next to a wall (harder than any brake can do)

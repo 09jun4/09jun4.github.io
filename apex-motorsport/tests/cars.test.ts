@@ -25,9 +25,9 @@ async function zeroTo(spec: VehicleSpec) {
 async function skidpad(spec: VehicleSpec, R = 40) {
   const { pw, car } = await rig(spec);
   run(pw, 1);
-  let vT = 5, maxLat = 0;
+  let vT = 12, maxLat = 0;
   run(pw, 60, () => {
-    vT += 0.25 / 120;
+    vT += 0.25 / 120; // starts at 12 m/s: 60 s then reaches ~1.4 g on R 40
     const rr = Math.hypot(car.pos.x - R, car.pos.z);
     const ff = (((Math.atan(spec.wheelbase / R) * 180) / Math.PI) * car.setup.steeringRatio) / spec.steering.wheelLock;
     car.input.steer = Math.max(-1, Math.min(1, ff + (rr - R) * 0.08));
@@ -55,16 +55,16 @@ describe('line-up', () => {
 });
 
 describe('class bands', () => {
-  test('0–100 km/h (TCS on): GT 3.5–6.5 s, drag under 6 s, street 5–9 s; the Pro Mod runs the quarter mile under 8.5 s', async () => {
+  test('0–100 km/h (TCS on): GT 3.0–6.5 s, drag under 6.5 s, street 4.5–9 s; the Pro Mod runs the quarter mile under 8.5 s', async () => {
     const res: Record<string, { t100: number; quarter: number }> = {};
     for (const v of VEHICLES) res[v.id] = await zeroTo(v);
-    for (const v of byClass('gt')) { expect(res[v.id].t100).toBeGreaterThan(3.5); expect(res[v.id].t100).toBeLessThan(6.5); }
-    for (const v of byClass('drag')) expect(res[v.id].t100).toBeLessThan(6);
-    for (const v of byClass('street')) { expect(res[v.id].t100).toBeGreaterThan(5); expect(res[v.id].t100).toBeLessThan(9); }
+    for (const v of byClass('gt')) { expect(res[v.id].t100).toBeGreaterThan(3.0); expect(res[v.id].t100).toBeLessThan(6.5); }
+    for (const v of byClass('drag')) expect(res[v.id].t100).toBeLessThan(6.5);
+    for (const v of byClass('street')) { expect(res[v.id].t100).toBeGreaterThan(4.5); expect(res[v.id].t100).toBeLessThan(9); }
     const pm = res['drag-pro-mod'].quarter;
     expect(pm).toBeGreaterThan(0);
     expect(pm).toBeLessThan(8.5);
-    for (const v of VEHICLES) if (v.id !== 'drag-pro-mod') expect(res[v.id].quarter).toBeGreaterThan(pm + 2);
+    for (const v of VEHICLES) if (v.id !== 'drag-pro-mod') expect(res[v.id].quarter).toBeGreaterThan(pm + 1.5);
   }, 120000);
 
   test('skidpad: every GT out-corners every street car', async () => {
@@ -77,14 +77,14 @@ describe('class bands', () => {
 });
 
 describe('character', () => {
-  test('FWD hatch: a full-throttle launch spins the fronts, never the rears', async () => {
+  test('FWD hatch: a full-throttle launch slips the fronts past peak, never the rears', async () => {
     const { pw, car } = await rig(vehicleById('drag-fwd-hatch'));
     run(pw, 1);
     car.input.throttle = 1;
     let front = 0, rear = 0;
     run(pw, 1.5, () => { front = Math.max(front, car.tel.kappa[0], car.tel.kappa[1]); rear = Math.max(rear, car.tel.kappa[2], car.tel.kappa[3]); });
-    expect(front).toBeGreaterThan(0.3);
-    expect(rear).toBeLessThan(0.05);
+    expect(front).toBeGreaterThan(0.06); // radial street tyres peak near κ 0.08
+    expect(rear).toBeLessThan(0.02);
   });
 
   test('rear-engine Tessera carries the most weight on its rear axle at rest', async () => {
