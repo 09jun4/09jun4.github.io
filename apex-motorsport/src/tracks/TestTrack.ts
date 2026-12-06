@@ -107,7 +107,7 @@ export function buildTestTrack(): TrackData {
     const l = left(p);
     const u = (x - p.x) * l.x + (z - p.z) * l.z;
     const uc = Math.max(-ROAD_HALF - KERB, Math.min(ROAD_HALF + KERB, u));
-    const roadY = p.y + uc * Math.tan(p.bank) - 0.12;
+    const roadY = p.y + uc * Math.tan(p.bank) - 0.06 - 2 * Math.abs(Math.tan(p.bank)); // just under the road: a deeper step at the edge would kick the car
     const inPad = x > PAD.x0 - 20 && x < PAD.x1 + 20 && z > PAD.z0 - 20 && z < PAD.z1 + 20;
     const far = inPad ? -0.1 : hills(x, z) * Math.min(1, Math.max(0, (d - 60) / 200));
     const t = Math.min(1, Math.max(0, (d - ROAD_HALF - KERB - 4) / 90));

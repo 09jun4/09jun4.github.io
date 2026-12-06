@@ -74,7 +74,7 @@ async function boot() {
     car = tuned(store.data, store.data.carId);
     const { spec, setup } = car;
     if (renderer.quality !== s.quality) renderer = new Renderer(canvas, s.quality);
-    game = new Game(R, renderer, track, spec, setup, { abs: s.abs, tcs: s.tcs, esc: s.esc, autoShift: s.autoShift, autoClutch: s.autoClutch }, s.hz, input, app, audio, s.camera);
+    game = new Game(R, renderer, track, spec, setup, { abs: s.abs, tcs: s.tcs, esc: s.esc, autoShift: s.autoShift, autoClutch: s.autoClutch }, s.hz, input, app, audio, s.camera, { count: s.aiCount, level: s.aiLevel, spec: car.base });
     input.steeringAssist = s.steeringAssist;
     const rec = (store.data.records[spec.id] ??= {});
     game.lap.best = rec.lap ?? 0;

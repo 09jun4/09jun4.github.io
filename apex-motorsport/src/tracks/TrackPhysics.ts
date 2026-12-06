@@ -1,0 +1,41 @@
+// Physics world for a track (shared by the game and headless tests).
+import type RAPIER from '@dimforge/rapier3d-compat';
+import { G_CAR, G_PROP, G_TRACK, groups, PhysicsWorld, SURFACES, type Rapier } from '../physics/PhysicsWorld';
+import { buildRacingLine, type RacingLine } from '../ai/RacingLine';
+import { ROAD_HALF, type TrackData } from './TestTrack';
+
+export function buildTrackWorld(R: Rapier, track: TrackData, hz: number, cones = true) {
+  const pw = new PhysicsWorld(R, hz);
+  for (const p of track.parts) pw.addTrimesh(new Float32Array(p.positions), new Uint32Array(p.indices), SURFACES[p.surface === 'pad' ? 'asphalt' : p.surface]);
+  for (const w of track.walls) pw.addBox(w.hx, w.hy, w.hz, w, w.yaw);
+  pw.world.step(); // builds the broad phase so ground raycasts work before the first real step
+  const coneBodies: RAPIER.RigidBody[] = [];
+  if (cones) {
+    for (const c of track.cones) {
+      const y = track.heightAt(c.x, c.z);
+      const b = pw.world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(c.x, Math.max(0.02, y) + 0.36, c.z).setLinearDamping(0.4).setAngularDamping(0.6));
+      pw.world.createCollider(R.ColliderDesc.cone(0.35, 0.17).setMass(3).setFriction(0.8).setCollisionGroups(groups(G_PROP, G_TRACK | G_CAR | G_PROP)), b);
+      coneBodies.push(b);
+    }
+  }
+  return { pw, cones: coneBodies };
+}
+
+/** Ground height under (x, z) on the track mesh (falls back to the terrain function). */
+export function groundY(pw: PhysicsWorld, track: TrackData, x: number, z: number) {
+  const g = pw.groundAt(x, z);
+  return g ? 500 - g.dist : track.heightAt(x, z);
+}
+
+const lines = new WeakMap<TrackData, RacingLine>();
+/** The track's racing line (cached), with the grip of the surface under each point (wet sector etc.). */
+export function racingLine(pw: PhysicsWorld, track: TrackData): RacingLine {
+  let line = lines.get(track);
+  if (!line) {
+    line = buildRacingLine(track.path, ROAD_HALF); // ponytail: one road width for now; tracks with varying width pass it per sample (Phase 5)
+    const pts = line.pts;
+    line.mu = new Float64Array(pts.length).map((_, i) => pw.groundAt(pts[i].x, pts[i].z)?.surface.mu ?? 1);
+    lines.set(track, line);
+  }
+  return line;
+}

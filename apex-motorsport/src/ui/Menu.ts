@@ -6,6 +6,7 @@ import { VEHICLES } from '../vehicles';
 import { dyno } from '../tuning/Tuning';
 import { bindSetup, setupHtml } from './Garage';
 import { CAMERA_LABEL, CAMERA_MODES } from '../render/CameraRig';
+import { DIFF_LABEL, DIFFICULTIES } from '../ai/AIDriver';
 
 const CAT = { gt: 'GT', drag: 'DRAG', street: 'STREET' } as const;
 
@@ -94,11 +95,13 @@ export class Menu {
     }).join('');
     this.root.innerHTML = `
       <header class="m-head"><div class="logo">APEX<span>MOTORSPORT</span></div><div class="acct-wrap">${this.account()}</div></header>
-      <section><h2>차량 <small>Phase 3 · 15대 중 3대</small></h2><div class="cars">${cards}</div></section>
+      <section><h2>차량 <small>Phase 4 · 15대 중 3대</small></h2><div class="cars">${cards}</div></section>
       <section class="row2">
         <div><h2>운전 보조</h2>${this.aids(s)}</div>
         <div><h2>설정</h2>${this.settings(s)}
           <div class="track-card"><b>APEX Proving Ground</b><span>테스트 시설 · 핸들링 서킷 2.9 km + 다이내믹 패드(스키드패드 · 슬라럼 · 제동 박스)</span></div>
+          <div class="sets ai-row"><label>AI 상대 <select data-set="aiCount">${[0, 1, 2, 3, 4, 5, 6, 7].map((k) => `<option value="${k}" ${s.aiCount === k ? 'selected' : ''}>${k ? k + '대' : '없음 (혼자 주행)'}</option>`).join('')}</select></label>
+            <label>AI 난이도 <select data-set="aiLevel" ${s.aiCount ? '' : 'disabled'}>${DIFFICULTIES.map((k) => `<option value="${k}" ${s.aiLevel === k ? 'selected' : ''}>${DIFF_LABEL[k]}</option>`).join('')}</select></label></div>
           <div class="go-row"><button class="garage-btn" data-act="garage">차고 · 튜닝</button><button class="primary" data-act="start">주행 시작</button></div>
         </div>
       </section>
@@ -135,10 +138,11 @@ export class Menu {
     if (!k) return;
     const s = this.store.data.settings as unknown as Record<string, unknown>;
     if (t.type === 'checkbox') s[k] = t.checked;
-    else if (k === 'hz') s[k] = Number(t.value);
+    else if (k === 'hz' || k === 'aiCount') s[k] = Number(t.value);
     else if (k === 'volume') s[k] = Number(t.value);
     else s[k] = t.value;
     this.store.save();
+    if (k === 'aiCount') this.root.querySelector<HTMLSelectElement>('[data-set=aiLevel]')!.disabled = !Number(t.value);
     this.onSettings(this.store.data.settings);
   }
 }

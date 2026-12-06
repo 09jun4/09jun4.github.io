@@ -40,6 +40,8 @@ h2 small { letter-spacing: 0; text-transform: none; margin-left: 8px; opacity: .
 .sets { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px; }
 .sets label { display: grid; gap: 6px; font-size: 13px; color: var(--dim); }
 .sets select, .sets input[type=range] { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; accent-color: var(--accent); }
+.sets select:disabled { opacity: .45; }
+.ai-row { margin: 14px 0; }
 .track-card { display: grid; gap: 4px; background: linear-gradient(135deg, #1b2230, #151a21); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; font-size: 13px; }
 .track-card span { color: var(--dim); }
 .primary { width: 100%; background: var(--accent); border: 0; border-radius: 12px; padding: 16px; font-weight: 800; font-size: 18px; letter-spacing: .05em; color: #fff; box-shadow: 0 10px 30px -10px var(--accent); }

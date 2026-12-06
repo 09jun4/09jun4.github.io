@@ -3,7 +3,10 @@
 // renderer interpolates between the last two physics states.
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { G_CAR, G_PROP, G_TRACK, groups, PhysicsWorld, SURFACES, type Rapier } from '../physics/PhysicsWorld';
+import type { PhysicsWorld, Rapier } from '../physics/PhysicsWorld';
+import { buildTrackWorld, groundY, racingLine } from '../tracks/TrackPhysics';
+import { AIDriver, PERSONALITIES, RaceField, type Difficulty } from '../ai/AIDriver';
+import { defaultSetup } from '../vehicles/types';
 import { VehiclePhysics, type DriveSettings } from '../physics/VehiclePhysics';
 import type { TrackData } from '../tracks/TestTrack';
 import { CameraRig, type CameraMode } from '../render/CameraRig';
@@ -17,6 +20,10 @@ import type { EngineAudio } from '../audio/EngineAudio';
 
 export interface LapState { cur: number; last: number; best: number; lap: number }
 export interface TestRecords { t100: number; b100: number; maxLat: number }
+/** AI opponents: stock cars of the given spec, all on the same physics as the player */
+export interface AiOptions { count: number; level: Difficulty; spec: VehicleSpec }
+
+const AI_PAINT = [0x2f6fd6, 0xe8e8e8, 0x1d1d20, 0xf2c21b, 0x2a9d5c, 0xe0682b, 0x8a4fd8];
 
 export class Game {
   readonly pw: PhysicsWorld;
@@ -40,20 +47,15 @@ export class Game {
   private latHold = 0;
   private time = 0;
   private m4 = new THREE.Matrix4();
+  readonly field: RaceField | null = null;
+  readonly ai: { driver: AIDriver; car: VehiclePhysics; view: VehicleView }[] = [];
+  private countdown = -1; // s to the AI start (3-2-1-GO)
+  private cdShown = -1;
 
-  constructor(R: Rapier, public renderer: Renderer, public track: TrackData, spec: VehicleSpec, setup: Setup, settings: DriveSettings, hz: number, public input: Input, hudParent: HTMLElement, public audio: EngineAudio | null, camMode: CameraMode) {
-    const pw = (this.pw = new PhysicsWorld(R, hz));
-    for (const p of track.parts) {
-      pw.addTrimesh(new Float32Array(p.positions), new Uint32Array(p.indices), SURFACES[p.surface === 'pad' ? 'asphalt' : p.surface]);
-    }
-    for (const w of track.walls) pw.addBox(w.hx, w.hy, w.hz, w, w.yaw);
-    pw.world.step(); // builds the broad phase so ground raycasts work before the first real step
-    for (const c of track.cones) {
-      const y = track.heightAt(c.x, c.z);
-      const b = pw.world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(c.x, Math.max(0.02, y) + 0.36, c.z).setLinearDamping(0.4).setAngularDamping(0.6));
-      pw.world.createCollider(R.ColliderDesc.cone(0.35, 0.17).setMass(3).setFriction(0.8).setCollisionGroups(groups(G_PROP, G_TRACK | G_CAR | G_PROP)), b);
-      this.cones.push(b);
-    }
+  constructor(R: Rapier, public renderer: Renderer, public track: TrackData, spec: VehicleSpec, setup: Setup, settings: DriveSettings, hz: number, public input: Input, hudParent: HTMLElement, public audio: EngineAudio | null, camMode: CameraMode, ai?: AiOptions) {
+    const built = buildTrackWorld(R, track, hz);
+    const pw = (this.pw = built.pw);
+    this.cones = built.cones;
     const sp = track.spawn;
     const y = (pw.groundAt(sp.x, sp.z)?.dist ?? 0);
     this.car = new VehiclePhysics(pw, spec, setup, settings, { x: sp.x, y: 500 - y + spec.cgHeight + 0.05, z: sp.z }, sp.yaw);
@@ -65,10 +67,33 @@ export class Game {
     this.cam.mode = camMode;
     this.hud = new Hud(hudParent);
     audio?.setCar(spec);
+    if (ai && ai.count > 0) this.addAi(ai);
+  }
+
+  /** AI grid ahead of the player (two staggered columns), then a 3-2-1 countdown. */
+  private addAi(o: AiOptions) {
+    const { track, pw } = this;
+    const line = racingLine(pw, track);
+    const n = track.path.length;
+    const field = ((this as { field: RaceField | null }).field = new RaceField(line, [this.car], track.nearest, line.pts[Math.round((track.startS / track.length) * n) % n].s));
+    const s0 = track.path[track.nearest(track.spawn.x, track.spawn.z).i].s;
+    for (let k = 0; k < Math.min(7, o.count); k++) {
+      const i = Math.round(((s0 + 12 + k * 8) / track.length) * n) % n, p = track.path[i];
+      const u = k % 2 ? -2.6 : 2.6, x = p.x + p.dz * u, z = p.z - p.dx * u;
+      const car = new VehiclePhysics(pw, o.spec, defaultSetup(o.spec), { abs: true, tcs: true, esc: false, autoShift: true, autoClutch: true }, { x, y: groundY(pw, track, x, z) + o.spec.cgHeight + 0.05, z }, Math.atan2(p.dx, p.dz));
+      field.add(car);
+      const driver = new AIDriver(car, field, k + 1, o.level, PERSONALITIES[(k * 3 + 1) % PERSONALITIES.length], k + 1);
+      const view = new VehicleView({ ...o.spec, body: { ...o.spec.body, color: AI_PAINT[k] } }, car);
+      this.renderer.scene.add(view.root);
+      this.ai.push({ driver, car, view });
+    }
+    pw.bodies.unshift(field, ...this.ai.map((a) => a.driver)); // they read the field and set inputs before the cars step
+    field.focus = this.car.pos; // far-away AI simulate with fewer substeps
+    this.countdown = 3;
   }
 
   dispose() {
-    this.renderer.scene.remove(this.trackView.group, this.view.root);
+    this.renderer.scene.remove(this.trackView.group, this.view.root, ...this.ai.map((a) => a.view.root));
     this.hud.root.remove();
     this.pw.world.free();
   }
@@ -104,6 +129,7 @@ export class Game {
     }
     const alpha = this.paused ? 1 : this.acc / this.pw.dt;
     this.view.sync(alpha);
+    for (const a of this.ai) a.view.sync(alpha);
     // cones
     for (let i = 0; i < this.cones.length; i++) {
       const b = this.cones[i], t = b.translation(), r = b.rotation();
@@ -113,6 +139,10 @@ export class Game {
     this.trackView.cones.instanceMatrix.needsUpdate = true;
     this.cam.update(this.view, dt, car.tel.speed, this.input.look);
     this.renderer.follow(this.view.root.position);
+    if (this.field) {
+      const ord = this.field.order();
+      this.hud.pos = `${ord.indexOf(0) + 1}/${ord.length}`;
+    }
     this.hud.update(car, dt, this.lap, this.tests);
     this.audio?.update(car, dt, this.cam.mode === 'cockpit');
     this.renderer.render();
@@ -120,6 +150,15 @@ export class Game {
 
   private timing(dt: number) {
     const car = this.car, t = car.tel, L = this.track.length;
+    if (this.countdown > -1) {
+      this.countdown -= dt;
+      const now = Math.max(0, Math.ceil(this.countdown));
+      if (now !== this.cdShown) {
+        this.cdShown = now;
+        this.hud.toast(now ? String(now) : 'GO', now ? 0.9 : 1.2);
+        if (!now) for (const a of this.ai) a.driver.active = true;
+      }
+    }
     // laps: progress along the centre line with two sector gates
     const { i, d } = this.track.nearest(car.pos.x, car.pos.z);
     if (this.lapArmed) this.lap.cur += dt;

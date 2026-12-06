@@ -5,6 +5,7 @@ import type { Setup, VehicleSpec } from '../vehicles/types';
 import { VEHICLES, vehicleById } from '../vehicles';
 import { applyParts, clampSetup, PART_IDS, type Parts } from '../tuning/Tuning';
 import type { CameraMode } from '../render/CameraRig';
+import { DIFFICULTIES, type Difficulty } from '../ai/AIDriver';
 
 export interface Settings {
   abs: boolean;
@@ -18,6 +19,8 @@ export interface Settings {
   volume: number;
   camera: CameraMode;
   touch: 'auto' | 'on' | 'off';
+  aiCount: number; // AI opponents in practice (0–7)
+  aiLevel: Difficulty;
 }
 
 export interface CarRecord { lap?: number; t100?: number; b100?: number; maxLat?: number }
@@ -40,7 +43,7 @@ export const defaultSave = (): SaveData => ({
   carId: 'gt-mid-v8',
   settings: {
     abs: true, tcs: true, esc: true, autoShift: true, autoClutch: true, steeringAssist: true,
-    hz: 120, quality: mobile ? 'low' : 'high', volume: 0.7, camera: 'chase', touch: 'auto',
+    hz: 120, quality: mobile ? 'low' : 'high', volume: 0.7, camera: 'chase', touch: 'auto', aiCount: 3, aiLevel: 'intermediate',
   },
   setups: {},
   parts: {},
@@ -62,6 +65,8 @@ export function sanitize(raw: unknown): SaveData {
     if (typeof s.volume === 'number' && s.volume >= 0 && s.volume <= 1) d.settings.volume = s.volume;
     if (['chase', 'cockpit', 'hood', 'bumper'].includes(s.camera as string)) d.settings.camera = s.camera!;
     if (['auto', 'on', 'off'].includes(s.touch as string)) d.settings.touch = s.touch!;
+    if (Number.isInteger(s.aiCount) && s.aiCount! >= 0 && s.aiCount! <= 7) d.settings.aiCount = s.aiCount!;
+    if (DIFFICULTIES.includes(s.aiLevel as Difficulty)) d.settings.aiLevel = s.aiLevel!;
   }
   // parts and setups only for known cars; setups clamped to what the fitted parts allow
   const obj = (o: unknown) => (o && typeof o === 'object' ? (o as Record<string, unknown>) : {});

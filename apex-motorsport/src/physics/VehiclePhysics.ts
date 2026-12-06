@@ -364,7 +364,9 @@ export class VehiclePhysics {
       for (let i = iL; i <= iR; i++) {
         const c = this.corners[i];
         if (!c.contact) continue;
-        const v = (c.comp - c.compPrev) / dt;
+        // the ray sees a step (road edge, landing) as an instant jump; a real tire rolls onto it and the
+        // damper never sees more than a few m/s — clamp, or a 10 cm edge becomes a launch ramp
+        const v = Math.max(-2.5, Math.min(2.5, (c.comp - c.compPrev) / dt));
         const coef = v > 0 ? set_.bump[axle] : set_.rebound[axle];
         const knee = ax.damperKnee;
         const damp = Math.abs(v) < knee ? coef * v : Math.sign(v) * coef * (knee + 0.4 * (Math.abs(v) - knee));
