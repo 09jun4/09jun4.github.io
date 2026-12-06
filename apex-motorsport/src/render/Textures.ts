@@ -1,0 +1,112 @@
+// Procedural canvas textures (no image assets to license or download).
+import * as THREE from 'three';
+
+function canvas(w: number, h: number) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return [c, c.getContext('2d')!] as const;
+}
+
+function noise(ctx: CanvasRenderingContext2D, w: number, h: number, base: [number, number, number], amp: number, n: number, size = 1) {
+  ctx.fillStyle = `rgb(${base.join(',')})`;
+  ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < n; i++) {
+    const v = (Math.random() - 0.5) * amp;
+    ctx.fillStyle = `rgba(${v > 0 ? 255 : 0},${v > 0 ? 255 : 0},${v > 0 ? 255 : 0},${Math.abs(v) / 255})`;
+    ctx.fillRect(Math.random() * w, Math.random() * h, size, size);
+  }
+}
+
+function tex(c: HTMLCanvasElement, repeat = true, srgb = true) {
+  const t = new THREE.CanvasTexture(c);
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** Asphalt with white edge lines; u across the road (0..1), v along (10 m per repeat). */
+export function asphaltTexture(wet = false) {
+  const [c, ctx] = canvas(512, 512);
+  noise(ctx, 512, 512, wet ? [30, 32, 36] : [52, 53, 56], 70, 26000, 2);
+  // darker racing line in the middle third
+  ctx.fillStyle = 'rgba(0,0,0,0.10)';
+  ctx.fillRect(170, 0, 172, 512);
+  for (let i = 0; i < 40; i++) {
+    ctx.fillStyle = `rgba(0,0,0,${0.03 + Math.random() * 0.05})`;
+    ctx.fillRect(Math.random() * 512, Math.random() * 512, 30 + Math.random() * 80, 4 + Math.random() * 30);
+  }
+  ctx.fillStyle = wet ? '#d9dde2' : '#eeeeea';
+  ctx.fillRect(8, 0, 10, 512);
+  ctx.fillRect(494, 0, 10, 512);
+  return tex(c);
+}
+
+export function asphaltRough() {
+  const [c, ctx] = canvas(256, 256);
+  noise(ctx, 256, 256, [200, 200, 200], 120, 9000, 2);
+  return tex(c, true, false);
+}
+
+export function kerbTexture() {
+  const [c, ctx] = canvas(64, 256);
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = i % 2 ? '#f2f2ee' : '#c8232c';
+    ctx.fillRect(0, i * 64, 64, 64);
+  }
+  return tex(c);
+}
+
+export function grassTexture() {
+  const [c, ctx] = canvas(512, 512);
+  noise(ctx, 512, 512, [58, 92, 34], 55, 40000, 2);
+  for (let i = 0; i < 60; i++) {
+    ctx.fillStyle = `rgba(${30 + Math.random() * 40},${60 + Math.random() * 40},20,0.12)`;
+    ctx.beginPath();
+    ctx.arc(Math.random() * 512, Math.random() * 512, 20 + Math.random() * 60, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return tex(c);
+}
+
+export function gravelTexture() {
+  const [c, ctx] = canvas(256, 256);
+  noise(ctx, 256, 256, [170, 158, 132], 120, 20000, 2);
+  return tex(c);
+}
+
+/** Pad markings: skidpad circle, slalom lane, brake box. Covers the whole pad (no repeat). */
+export function padTexture(w: number, h: number, mark: (ctx: CanvasRenderingContext2D, sx: number, sz: number) => void) {
+  const S = 4; // px per metre
+  const [c, ctx] = canvas(Math.round(w * S), Math.round(h * S));
+  noise(ctx, c.width, c.height, [88, 89, 92], 50, 120000, 2);
+  ctx.strokeStyle = 'rgba(240,240,230,0.85)';
+  ctx.fillStyle = 'rgba(240,240,230,0.85)';
+  mark(ctx, S, S);
+  const t = tex(c, false);
+  return t;
+}
+
+export function boardTexture(label: string) {
+  const [c, ctx] = canvas(256, 256);
+  ctx.fillStyle = '#f4f4f0';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = '#111';
+  ctx.font = 'bold 120px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, 128, 136);
+  return tex(c, false);
+}
+
+export function stripeTexture() {
+  const [c, ctx] = canvas(256, 32);
+  for (let i = 0; i < 16; i++) {
+    ctx.fillStyle = i % 2 ? '#111' : '#f2f2f2';
+    ctx.fillRect(i * 16, 0, 16, 16);
+    ctx.fillStyle = i % 2 ? '#f2f2f2' : '#111';
+    ctx.fillRect(i * 16, 16, 16, 16);
+  }
+  return tex(c, false);
+}

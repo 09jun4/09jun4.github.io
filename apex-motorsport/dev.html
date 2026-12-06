@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>APEX MOTORSPORT</title>
+<meta name="description" content="실제 차량 동역학 기반 3D 자동차 튜닝·레이싱 시뮬레이터 (Pacejka 타이어 · 서스펜션 · 파워트레인 · ABS/TCS/ESC)">
+<meta name="theme-color" content="#0d1014">
+</head>
+<body>
+<div id="app">
+  <canvas id="view" aria-label="주행 화면" hidden></canvas>
+  <div id="loading" role="status">APEX MOTORSPORT · 물리 엔진 불러오는 중…</div>
+</div>
+<noscript><p>이 시뮬레이터는 자바스크립트가 켜져 있어야 실행돼요.</p></noscript>
+<script src="./js/firebase-config.js"></script>
+<script src="/track-master/js/vendor/firebase.js"></script>
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,172 @@
+// A driving session on a track: physics world + views + fixed-step loop.
+// Physics runs at a fixed rate (120/240 Hz) decoupled from rendering; the
+// renderer interpolates between the last two physics states.
+import * as THREE from 'three';
+import type RAPIER from '@dimforge/rapier3d-compat';
+import { G_CAR, G_PROP, G_TRACK, groups, PhysicsWorld, SURFACES, type Rapier } from '../physics/PhysicsWorld';
+import { VehiclePhysics, type DriveSettings } from '../physics/VehiclePhysics';
+import type { TrackData } from '../tracks/TestTrack';
+import { CameraRig, type CameraMode } from '../render/CameraRig';
+import type { Renderer } from '../render/Renderer';
+import { TrackView } from '../render/TrackView';
+import { VehicleView } from '../render/VehicleView';
+import { Input } from './Input';
+import { Hud } from '../ui/Hud';
+import type { Setup, VehicleSpec } from '../vehicles/types';
+import type { EngineAudio } from '../audio/EngineAudio';
+
+export interface LapState { cur: number; last: number; best: number; lap: number }
+export interface TestRecords { t100: number; b100: number; maxLat: number }
+
+export class Game {
+  readonly pw: PhysicsWorld;
+  readonly car: VehiclePhysics;
+  readonly view: VehicleView;
+  readonly cam: CameraRig;
+  readonly hud: Hud;
+  readonly lap: LapState = { cur: 0, last: 0, best: 0, lap: 0 };
+  readonly tests: TestRecords = { t100: 0, b100: 0, maxLat: 0 };
+  paused = false;
+  onLap?: (time: number) => void;
+  onTest?: (kind: keyof TestRecords, value: number) => void;
+  private acc = 0;
+  private cones: RAPIER.RigidBody[] = [];
+  private trackView: TrackView;
+  private lapArmed = false;
+  private sectors = 0;
+  private prevRel = -1;
+  private t100Start = -1;
+  private b100: { x: number; z: number } | null = null;
+  private latHold = 0;
+  private time = 0;
+  private m4 = new THREE.Matrix4();
+
+  constructor(R: Rapier, public renderer: Renderer, public track: TrackData, spec: VehicleSpec, setup: Setup, settings: DriveSettings, hz: number, public input: Input, hudParent: HTMLElement, public audio: EngineAudio | null, camMode: CameraMode) {
+    const pw = (this.pw = new PhysicsWorld(R, hz));
+    for (const p of track.parts) {
+      pw.addTrimesh(new Float32Array(p.positions), new Uint32Array(p.indices), SURFACES[p.surface === 'pad' ? 'asphalt' : p.surface]);
+    }
+    for (const w of track.walls) pw.addBox(w.hx, w.hy, w.hz, w, w.yaw);
+    pw.world.step(); // builds the broad phase so ground raycasts work before the first real step
+    for (const c of track.cones) {
+      const y = track.heightAt(c.x, c.z);
+      const b = pw.world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(c.x, Math.max(0.02, y) + 0.36, c.z).setLinearDamping(0.4).setAngularDamping(0.6));
+      pw.world.createCollider(R.ColliderDesc.cone(0.35, 0.17).setMass(3).setFriction(0.8).setCollisionGroups(groups(G_PROP, G_TRACK | G_CAR | G_PROP)), b);
+      this.cones.push(b);
+    }
+    const sp = track.spawn;
+    const y = (pw.groundAt(sp.x, sp.z)?.dist ?? 0);
+    this.car = new VehiclePhysics(pw, spec, setup, settings, { x: sp.x, y: 500 - y + spec.cgHeight + 0.05, z: sp.z }, sp.yaw);
+    this.trackView = new TrackView(track, this.cones.length);
+    renderer.scene.add(this.trackView.group);
+    this.view = new VehicleView(spec, this.car);
+    renderer.scene.add(this.view.root);
+    this.cam = new CameraRig(renderer.camera);
+    this.cam.mode = camMode;
+    this.hud = new Hud(hudParent);
+    audio?.setCar(spec);
+  }
+
+  dispose() {
+    this.renderer.scene.remove(this.trackView.group, this.view.root);
+    this.hud.root.remove();
+    this.pw.world.free();
+  }
+
+  /** Put the car back on the circuit at the nearest point, facing along it. */
+  resetCar() {
+    const { i } = this.track.nearest(this.car.pos.x, this.car.pos.z);
+    const p = this.track.path[i];
+    const onPad = this.track.nearest(this.car.pos.x, this.car.pos.z).d > 30;
+    const x = onPad ? this.car.pos.x : p.x, z = onPad ? this.car.pos.z : p.z;
+    const yaw = onPad ? Math.atan2(2 * (this.car.rot.w * this.car.rot.y + this.car.rot.x * this.car.rot.z), 1 - 2 * (this.car.rot.y ** 2 + this.car.rot.x ** 2)) : Math.atan2(p.dx, p.dz);
+    const g = this.pw.groundAt(x, z);
+    this.car.reset({ x, y: (g ? 500 - g.dist : p.y) + this.car.spec.cgHeight + 0.1, z }, yaw);
+    this.lapArmed = false;
+    this.lap.cur = 0;
+  }
+
+  frame(dtReal: number) {
+    const dt = Math.min(dtReal, 0.1);
+    const car = this.car;
+    if (!this.paused) {
+      this.input.update(dt, car);
+      this.acc += dt;
+      let steps = 0;
+      while (this.acc >= this.pw.dt && steps < 40) {
+        this.pw.step();
+        this.acc -= this.pw.dt;
+        steps++;
+        this.time += this.pw.dt;
+        this.timing(this.pw.dt);
+      }
+      if (steps === 40) this.acc = 0; // too slow: drop time rather than spiral
+    }
+    const alpha = this.paused ? 1 : this.acc / this.pw.dt;
+    this.view.sync(alpha);
+    // cones
+    for (let i = 0; i < this.cones.length; i++) {
+      const b = this.cones[i], t = b.translation(), r = b.rotation();
+      this.m4.compose(new THREE.Vector3(t.x, t.y - 0.35, t.z), new THREE.Quaternion(r.x, r.y, r.z, r.w), new THREE.Vector3(1, 1, 1));
+      this.trackView.cones.setMatrixAt(i, this.m4);
+    }
+    this.trackView.cones.instanceMatrix.needsUpdate = true;
+    this.cam.update(this.view, dt, car.tel.speed, this.input.look);
+    this.renderer.follow(this.view.root.position);
+    this.hud.update(car, dt, this.lap, this.tests);
+    this.audio?.update(car, dt, this.cam.mode === 'cockpit');
+    this.renderer.render();
+  }
+
+  private timing(dt: number) {
+    const car = this.car, t = car.tel, L = this.track.length;
+    // laps: progress along the centre line with two sector gates
+    const { i, d } = this.track.nearest(car.pos.x, car.pos.z);
+    if (this.lapArmed) this.lap.cur += dt;
+    if (d < 25) {
+      const rel = (this.track.path[i].s - this.track.startS + L) % L;
+      if (this.prevRel >= 0) {
+        if (rel > L / 3 && rel < L / 2) this.sectors |= 1;
+        if (rel > (2 * L) / 3 && rel < L * 0.85 && this.sectors & 1) this.sectors |= 2;
+        if (this.prevRel > L * 0.9 && rel < L * 0.1) {
+          if (this.lapArmed && this.sectors === 3) {
+            this.lap.last = this.lap.cur;
+            if (!this.lap.best || this.lap.cur < this.lap.best) this.lap.best = this.lap.cur;
+            this.onLap?.(this.lap.cur);
+          }
+          this.lapArmed = true;
+          this.lap.cur = 0;
+          this.lap.lap++;
+          this.sectors = 0;
+        }
+      }
+      this.prevRel = rel;
+    } else this.prevRel = -1;
+
+    // 0→100 km/h: from a standstill, timer starts when the car moves
+    const kmh = t.speed * 3.6;
+    if (Math.abs(kmh) < 0.5 && car.input.throttle < 0.05) this.t100Start = -2; // ready
+    else if (this.t100Start === -2 && kmh > 0.5) this.t100Start = this.time;
+    if (this.t100Start >= 0 && kmh >= 100) {
+      const v = this.time - this.t100Start;
+      this.tests.t100 = v;
+      this.onTest?.('t100', v);
+      this.t100Start = -1;
+      this.hud.toast(`0→100 km/h  ${v.toFixed(2)} s`);
+    }
+    if (car.input.brake > 0.05 && car.input.throttle < 0.05 && this.b100 === null && kmh >= 100 && kmh < 104) this.b100 = { x: car.pos.x, z: car.pos.z };
+    if (this.b100 && car.input.brake < 0.05) this.b100 = null;
+    if (this.b100 && Math.abs(kmh) < 0.5) {
+      const dd = Math.hypot(car.pos.x - this.b100.x, car.pos.z - this.b100.z);
+      this.tests.b100 = dd;
+      this.onTest?.('b100', dd);
+      this.b100 = null;
+      this.hud.toast(`100→0 km/h  ${dd.toFixed(1)} m`);
+    }
+    // sustained lateral g (0.5 s)
+    if (Math.abs(t.latG) > this.tests.maxLat) {
+      this.latHold += dt;
+      if (this.latHold > 0.5) this.tests.maxLat = Math.abs(t.latG);
+    } else this.latHold = 0;
+  }
+}

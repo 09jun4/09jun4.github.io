@@ -1,0 +1,18 @@
+// APEX MOTORSPORT — Firestore 보안 규칙
+// 사이트 프로젝트(chiikawa-tobatsu)를 같이 써요. 저장소 맨 위 firestore.rules 의 "사이트 규칙" 안에도 같은 블록이 있어요.
+// 콘솔 > Firestore Database > 규칙 탭에서, 이미 게시된 규칙은 그대로 두고 아래 match 블록만 다른 match 블록 옆에 붙여 넣고 "게시"하세요.
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // APEX MOTORSPORT 개인 저장(차 세팅·기록·설정): 본인만 읽고 쓸 수 있어요. (apex-motorsport/firestore.rules 와 같은 내용)
+    match /apex_users/{uid} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['save', 'updatedAt'])
+        && request.resource.data.save is string
+        && request.resource.data.save.size() < 200000
+        && request.resource.data.updatedAt == request.time;
+    }
+  }
+}

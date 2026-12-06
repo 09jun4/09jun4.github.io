@@ -1,0 +1,124 @@
+import './style.css';
+import { initRapier } from './physics/PhysicsWorld';
+import { Renderer } from './render/Renderer';
+import { buildTestTrack } from './tracks/TestTrack';
+import { Game } from './core/Game';
+import { Input } from './core/Input';
+import { EngineAudio } from './audio/EngineAudio';
+import { Store, type Settings } from './save/Save';
+import { Cloud } from './save/Cloud';
+import { Menu } from './ui/Menu';
+import { TouchControls } from './ui/Touch';
+import { vehicleById } from './vehicles';
+import { defaultSetup } from './vehicles/types';
+
+const app = document.getElementById('app')!;
+const canvas = document.getElementById('view') as HTMLCanvasElement;
+const loading = document.getElementById('loading')!;
+
+async function boot() {
+  const store = new Store();
+  const cloud = new Cloud(store);
+  const [R] = await Promise.all([initRapier()]);
+  const track = buildTestTrack();
+  let renderer = new Renderer(canvas, store.data.settings.quality);
+  const input = new Input(window);
+  const audio = new EngineAudio();
+  const menu = new Menu(app, store, cloud);
+  let game: Game | null = null;
+  const touch = new TouchControls(app, input, {
+    shiftUp: () => { if (game) game.car.input.shiftUp = true; },
+    shiftDown: () => { if (game) game.car.input.shiftDown = true; },
+    camera: () => game?.cam.next(),
+    pause: () => setPaused(true),
+  });
+  const touchOn = () => {
+    const t = store.data.settings.touch;
+    return t === 'on' || (t === 'auto' && matchMedia('(pointer: coarse)').matches);
+  };
+  touch.show(false);
+  store.onChange = () => menu.render();
+  cloud.onChange = () => menu.render();
+
+  const applySettings = (s: Settings) => {
+    input.steeringAssist = s.steeringAssist;
+    audio.setVolume(s.volume);
+    if (!game) {
+      if (s.quality !== renderer.quality) renderer = new Renderer(canvas, s.quality);
+      return;
+    }
+    Object.assign(game.car.settings, { abs: s.abs, tcs: s.tcs, esc: s.esc, autoShift: s.autoShift, autoClutch: s.autoClutch });
+    if (game.pw.hz !== s.hz) game.pw.setRate(s.hz);
+    game.cam.set(s.camera);
+    touch.show(touchOn());
+  };
+  menu.onSettings = applySettings;
+
+  const setPaused = (p: boolean) => {
+    if (!game) return;
+    game.paused = p;
+    menu.pause.hidden = !p;
+    if (p) menu.render();
+    audio.ctx?.[p ? 'suspend' : 'resume']();
+  };
+
+  menu.onStart = () => {
+    audio.start();
+    const s = store.data.settings;
+    const spec = vehicleById(store.data.carId);
+    const setup = store.data.setups[spec.id] ?? defaultSetup(spec);
+    if (renderer.quality !== s.quality) renderer = new Renderer(canvas, s.quality);
+    game = new Game(R, renderer, track, spec, setup, { abs: s.abs, tcs: s.tcs, esc: s.esc, autoShift: s.autoShift, autoClutch: s.autoClutch }, s.hz, input, app, audio, s.camera);
+    input.steeringAssist = s.steeringAssist;
+    const rec = (store.data.records[spec.id] ??= {});
+    game.lap.best = rec.lap ?? 0;
+    game.onLap = (t) => { if (!rec.lap || t < rec.lap) { rec.lap = t; store.save(); game?.hud.toast(`베스트 랩 ${t.toFixed(3)} s`); } };
+    game.onTest = (k, v) => {
+      const better = k === 'maxLat' ? !rec[k] || v > rec[k]! : !rec[k] || v < rec[k]!;
+      if (better) { rec[k] = v; store.save(); }
+    };
+    menu.root.hidden = true;
+    canvas.hidden = false;
+    touch.show(touchOn());
+    game.hud.toast(`${spec.maker} ${spec.name} · 테스트 시설`, 3);
+  };
+  menu.onResume = () => setPaused(false);
+  menu.onReset = () => { game?.resetCar(); setPaused(false); };
+  menu.onExit = () => {
+    if (!game) return;
+    game.tests.maxLat && game.onTest?.('maxLat', game.tests.maxLat);
+    game.dispose();
+    game = null;
+    menu.pause.hidden = true;
+    menu.root.hidden = false;
+    touch.show(false);
+    audio.ctx?.suspend();
+    menu.render();
+  };
+
+  addEventListener('resize', () => renderer.resize());
+  let last = performance.now();
+  const loop = (now: number) => {
+    const dt = (now - last) / 1000;
+    last = now;
+    if (game) {
+      if (input.take('pause')) setPaused(!game.paused);
+      if (!game.paused) {
+        if (input.take('camera')) { game.cam.next(); store.data.settings.camera = game.cam.mode; store.save(); }
+        if (input.take('reset')) game.resetCar();
+        if (input.take('telemetry')) game.hud.tele.hidden = !game.hud.tele.hidden;
+      }
+      game.frame(dt);
+    }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  loading.remove();
+  // dev hook for automated checks (screenshots / smoke tests)
+  (window as unknown as { apex: unknown }).apex = { store, get game() { return game; }, start: () => menu.onStart() };
+}
+
+boot().catch((e) => {
+  console.error(e);
+  loading.textContent = '불러오기에 실패했어요. 새로고침해 주세요. (' + (e?.message ?? e) + ')';
+});

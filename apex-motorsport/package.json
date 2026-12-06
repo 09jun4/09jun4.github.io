@@ -1,0 +1,23 @@
+{
+  "name": "apex-motorsport",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "APEX MOTORSPORT — 3D 자동차 튜닝·레이싱 시뮬레이터 (Three.js + Rapier + TypeScript)",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node scripts/publish.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "three": "^0.187.0"
+  }
+}

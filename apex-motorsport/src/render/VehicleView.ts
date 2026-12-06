@@ -1,0 +1,284 @@
+// Visual car. Placeholder bodies (extruded side profiles) until real models
+// arrive: drop `models/<vehicle-id>.glb` in place and it is used instead.
+// GLB convention: forward +Z, up +Y, origin on the ground at the wheelbase
+// centre; optional nodes `wheel_FL/FR/RL/RR` (replace the stock wheels) and
+// `wing` (rotated by the wing setting). Physics never reads the model.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import type { VehiclePhysics } from '../physics/VehiclePhysics';
+import type { BodySpec, VehicleSpec } from '../vehicles/types';
+
+const PROFILES: Record<BodySpec['style'], { body: number[][]; glass: number[][] }> = {
+  // [z (0 = rear, 1 = front), y] normalized by length / height
+  'gt-mid': {
+    body: [[0, 0.3], [0.02, 0.62], [0.12, 0.68], [0.3, 0.72], [0.36, 0.86], [0.6, 1.0], [0.74, 0.72], [0.88, 0.58], [0.98, 0.42], [1, 0.26], [0.97, 0.14], [0.05, 0.14]],
+    glass: [[0.36, 0.86], [0.44, 0.97], [0.6, 1.0], [0.74, 0.72], [0.6, 0.8], [0.44, 0.86]],
+  },
+  'gt-front': {
+    body: [[0, 0.32], [0.02, 0.64], [0.1, 0.7], [0.22, 0.86], [0.42, 1.0], [0.55, 0.96], [0.63, 0.72], [0.9, 0.62], [1, 0.42], [0.98, 0.15], [0.04, 0.15]],
+    glass: [[0.22, 0.86], [0.42, 1.0], [0.55, 0.96], [0.63, 0.72], [0.45, 0.82]],
+  },
+  coupe: {
+    body: [[0, 0.3], [0.01, 0.6], [0.12, 0.66], [0.24, 0.8], [0.4, 1.0], [0.6, 0.98], [0.72, 0.66], [0.96, 0.56], [1, 0.36], [0.98, 0.14], [0.03, 0.14]],
+    glass: [[0.24, 0.8], [0.4, 1.0], [0.6, 0.98], [0.72, 0.66], [0.5, 0.7]],
+  },
+  sedan: {
+    body: [[0, 0.32], [0.01, 0.62], [0.15, 0.66], [0.26, 0.92], [0.36, 1.0], [0.62, 1.0], [0.74, 0.66], [0.96, 0.58], [1, 0.38], [0.98, 0.14], [0.03, 0.14]],
+    glass: [[0.26, 0.92], [0.36, 1.0], [0.62, 1.0], [0.74, 0.66], [0.5, 0.68]],
+  },
+  hatch: {
+    body: [[0, 0.3], [0.02, 0.9], [0.12, 1.0], [0.6, 0.98], [0.74, 0.66], [0.96, 0.56], [1, 0.36], [0.98, 0.14], [0.03, 0.14]],
+    glass: [[0.03, 0.88], [0.12, 1.0], [0.6, 0.98], [0.74, 0.66], [0.3, 0.7]],
+  },
+  dragster: {
+    body: [[0, 0.3], [0.02, 0.6], [0.2, 0.7], [0.35, 0.95], [0.55, 0.95], [0.68, 0.64], [0.98, 0.5], [1, 0.3], [0.97, 0.12], [0.03, 0.12]],
+    glass: [[0.35, 0.95], [0.55, 0.95], [0.68, 0.64], [0.5, 0.7]],
+  },
+};
+
+function extrudeProfile(pts: number[][], L: number, H: number, width: number, bevel: number) {
+  const shape = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2((z - 0.5) * L, y * H)));
+  const g = new THREE.ExtrudeGeometry(shape, { depth: width - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelSegments: 4, curveSegments: 4 });
+  g.rotateY(-Math.PI / 2); // shape x → +Z (forward), extrusion → −X
+  g.translate(width / 2 - bevel, 0, 0);
+  g.computeVertexNormals();
+  return g;
+}
+
+function makeWheel(radius: number, width: number, front: boolean) {
+  const g = new THREE.Group();
+  // Tire: lathe of a rounded section profile around the axle (X axis).
+  const sec: THREE.Vector2[] = [];
+  const rim = radius * 0.72, w = width / 2;
+  for (let i = 0; i <= 16; i++) {
+    const a = -Math.PI / 2 + (i / 16) * Math.PI;
+    sec.push(new THREE.Vector2(radius - 0.035 + Math.cos(a) * 0.035 * 1.0, Math.sin(a) * w * 0.92));
+  }
+  sec.unshift(new THREE.Vector2(rim, -w * 0.9));
+  sec.push(new THREE.Vector2(rim, w * 0.9));
+  const tire = new THREE.Mesh(new THREE.LatheGeometry(sec, 40).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x18181a, roughness: 0.88 }));
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 0.9, roughness: 0.28 });
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(rim, rim, width * 0.86, 32, 1, true).rotateZ(Math.PI / 2), rimMat);
+  const spokes = new THREE.Group();
+  for (let i = 0; i < 5; i++) {
+    const s = new THREE.Mesh(new THREE.BoxGeometry(0.03, rim * 1.9, 0.07), rimMat);
+    s.rotation.x = (i / 5) * Math.PI * 2;
+    spokes.add(s);
+  }
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 16).rotateZ(Math.PI / 2), rimMat);
+  const spinner = new THREE.Group();
+  spinner.add(tire, barrel, spokes, hub);
+  spokes.position.x = hub.position.x = width * 0.3;
+  // Brake disc + caliper do not spin
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(rim * 0.88, rim * 0.88, 0.03, 32).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6b6b6e, metalness: 0.85, roughness: 0.45 }));
+  const caliper = new THREE.Mesh(new THREE.BoxGeometry(0.06, rim * 0.5, rim * 0.34), new THREE.MeshStandardMaterial({ color: front ? 0xd9b21f : 0xd9b21f, roughness: 0.4, metalness: 0.2 }));
+  caliper.position.set(0.02, rim * 0.62, -rim * 0.25);
+  disc.position.x = caliper.position.x - 0.02;
+  g.add(spinner, disc, caliper);
+  tire.castShadow = true;
+  return { group: g, spinner };
+}
+
+interface WheelRig { steer: THREE.Group; spinner: THREE.Object3D; side: number }
+
+export class VehicleView {
+  readonly root = new THREE.Group(); // at the CoG, follows the physics body
+  readonly body = new THREE.Group(); // swappable visual
+  readonly interior = new THREE.Group(); // shown in cockpit view
+  readonly steeringWheel: THREE.Group;
+  private wheels: WheelRig[] = [];
+  private wing: THREE.Object3D | null = null;
+  private brakeLights: THREE.MeshStandardMaterial;
+  private tmpQ = new THREE.Quaternion();
+  private outer: THREE.Object3D[] = [];
+  private inner: THREE.Object3D[] = [this.interior];
+
+  constructor(public spec: VehicleSpec, public phys: VehiclePhysics) {
+    const s = spec, b = s.body;
+    const groundY = -s.cgHeight; // ground at design ride height in the body frame
+    const midZ = (s.wheelbase * (1 - s.frontWeight) - s.wheelbase * s.frontWeight) / 2; // wheelbase centre in CoG frame
+    this.body.position.set(0, groundY, midZ);
+    this.root.add(this.body);
+    this.root.add(this.interior);
+
+    const paint = new THREE.MeshPhysicalMaterial({ color: b.color, metalness: 0.5, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08 });
+    const prof = PROFILES[b.style];
+    const shell = new THREE.Mesh(extrudeProfile(prof.body, b.length, b.height, b.width, 0.12), paint);
+    shell.castShadow = shell.receiveShadow = true;
+    const glass = new THREE.Mesh(extrudeProfile(prof.glass, b.length, b.height, b.width * 0.86, 0.06), new THREE.MeshPhysicalMaterial({ color: 0x0b0f14, metalness: 0.2, roughness: 0.05, clearcoat: 1 }));
+    glass.position.y = 0.012;
+    const dark = new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.7 });
+    const under = new THREE.Mesh(new THREE.BoxGeometry(b.width * 0.94, 0.06, b.length * 0.92), dark);
+    under.position.y = 0.16;
+    this.body.add(shell, glass, under);
+    this.outer = [shell, glass];
+    // Cockpit view hides the shell (the eye sits inside it) and shows the bonnet ahead of the windscreen instead.
+    const zw = Math.max(...prof.glass.map((p) => p[0]));
+    const front = prof.body.filter((p) => p[0] >= zw);
+    const bonnet = new THREE.Mesh(extrudeProfile([[zw, prof.glass.find((p) => p[0] === zw)![1]], ...front, [zw, 0.14]], b.length, b.height, b.width, 0.12), paint);
+    bonnet.visible = false;
+    this.body.add(bonnet);
+    this.inner.push(bonnet);
+    // lights
+    const head = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4e0, emissiveIntensity: 1.2 });
+    this.brakeLights = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff1010, emissiveIntensity: 0.4 });
+    const fz = prof.body.reduce((m, [z, y]) => (z > 0.95 ? Math.max(m, y) : m), 0);
+    for (const side of [-1, 1]) {
+      const h = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.07, 0.04), head);
+      h.position.set(side * b.width * 0.33, b.height * Math.min(0.5, fz) * 0.95, b.length / 2 + 0.01);
+      const t = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.07, 0.04), this.brakeLights);
+      t.position.set(side * b.width * 0.33, b.height * 0.56, -b.length / 2 - 0.01);
+      this.body.add(h, t);
+    }
+    if (b.style.startsWith('gt') || s.aero.wingAngle > 0) {
+      const wing = new THREE.Group();
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(b.width * 0.9, 0.025, 0.28), dark);
+      wing.add(blade);
+      for (const side of [-1, 1]) {
+        const st = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.14), dark);
+        st.position.set(side * b.width * 0.28, -0.12, 0);
+        this.body.add(st);
+        st.position.y += b.height * (b.style === 'gt-mid' ? 0.75 : 0.7) + 0.12;
+        st.position.z = -b.length * 0.44;
+      }
+      wing.position.set(0, b.height * (b.style === 'gt-mid' ? 0.75 : 0.7) + 0.22, -b.length * 0.44);
+      this.body.add(wing);
+      this.wing = wing;
+    }
+
+    // Wheels hang off the CoG frame at the suspension hardpoints.
+    for (let i = 0; i < 4; i++) {
+      const ax = i < 2 ? s.front : s.rear;
+      const w = makeWheel(ax.tire.radius, ax.tire.width, i < 2);
+      const steer = new THREE.Group();
+      const side = phys.corners[i].side;
+      w.group.rotation.y = side > 0 ? Math.PI : 0; // outboard face out on both sides
+      steer.add(w.group);
+      this.root.add(steer);
+      this.wheels.push({ steer, spinner: w.spinner, side });
+    }
+
+    // Minimal cockpit (seat, dash, wheel) for the cockpit camera.
+    const eye = this.eyeLocal();
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(b.width * 0.86, 0.12, 0.35), new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: 0.8 }));
+    dash.position.set(0, eye.y - 0.3, eye.z + 0.78);
+    const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.22, 16, 1, true, -Math.PI / 2, Math.PI), dash.material);
+    hood.rotation.x = Math.PI / 2; // cluster binnacle over the gauges
+    hood.position.set(eye.x, eye.y - 0.26, eye.z + 0.68);
+    this.interior.add(hood);
+    this.steeringWheel = new THREE.Group();
+    const rimG = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.018, 8, 32), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.6 }));
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.03, 0.02), rimG.material);
+    this.steeringWheel.add(rimG, spoke);
+    this.steeringWheel.position.set(eye.x, eye.y - 0.36, eye.z + 0.5);
+    this.steeringWheel.rotation.x = -0.35;
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.9 });
+    for (const side of [-1, 1]) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.6, 0.06), pillarMat);
+      p.position.set(side * b.width * 0.42, eye.y + 0.02, eye.z + 0.62);
+      p.rotation.x = -0.65;
+      this.interior.add(p);
+    }
+    const roofIn = new THREE.Mesh(new THREE.BoxGeometry(b.width * 0.86, 0.04, 0.7), pillarMat);
+    roofIn.position.set(0, eye.y + 0.3, eye.z - 0.1); // header rail ~0.25 m ahead of the eye
+    for (const side of [-1, 1]) {
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.32, 1.6), paint);
+      door.position.set(side * b.width * 0.45, eye.y - 0.4, eye.z - 0.1);
+      this.interior.add(door);
+    }
+    this.interior.add(dash, this.steeringWheel, roofIn);
+    this.interior.visible = false;
+    this.tryLoadModel();
+  }
+
+  setCockpit(on: boolean) {
+    for (const o of this.outer) o.visible = !on;
+    for (const o of this.inner) o.visible = on;
+  }
+
+  /** Profile point (normalized z 0 = rear … 1 = front, y by height) in the CoG frame. */
+  private at(zn: number, yn: number, x = 0) {
+    const s = this.spec;
+    const midZ = (s.wheelbase * (1 - s.frontWeight) - s.wheelbase * s.frontWeight) / 2;
+    return new THREE.Vector3(x, yn * s.body.height - s.cgHeight, (zn - 0.5) * s.body.length + midZ);
+  }
+
+  /** Windscreen base (the cowl) from the placeholder profile. */
+  private cowl() {
+    const g = PROFILES[this.spec.body.style].glass;
+    return g.reduce((a, p) => (p[0] > a[0] ? p : a));
+  }
+
+  /** Driver eye in the CoG frame (left-hand drive: driver on +X), ~22 cm over the cowl, behind the screen. */
+  eyeLocal() {
+    const [zn, yn] = this.cowl();
+    const e = this.at(zn, yn, this.spec.body.width * 0.2);
+    e.y += 0.22;
+    e.z -= 0.95;
+    return e;
+  }
+
+  hoodLocal() {
+    const [zn, yn] = this.cowl();
+    const e = this.at(zn + 0.02, yn);
+    e.y += 0.16;
+    return e;
+  }
+
+  bumperLocal() {
+    const e = this.at(1, 0.3);
+    e.z += 0.05;
+    return e;
+  }
+
+  private async tryLoadModel() {
+    const url = `./models/${this.spec.id}.glb`;
+    try {
+      const head = await fetch(url, { method: 'HEAD' });
+      if (!head.ok || !(head.headers.get('content-type') ?? '').match(/gltf|octet|model/)) return;
+      const gltf = await new GLTFLoader().loadAsync(url);
+      const m = gltf.scene;
+      m.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      this.body.clear();
+      this.interior.visible = false;
+      this.outer = this.inner = []; // a real model brings its own cockpit
+      this.body.add(m);
+      this.wing = m.getObjectByName('wing') ?? null;
+      for (let i = 0; i < 4; i++) {
+        const w = m.getObjectByName(['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR'][i]);
+        if (w) {
+          this.wheels[i].spinner.parent!.visible = false;
+          w.removeFromParent();
+          this.wheels[i].steer.add(w);
+          this.wheels[i].spinner = w;
+          w.position.set(0, 0, 0);
+        }
+      }
+    } catch {
+      /* no model: keep the placeholder */
+    }
+  }
+
+  /** Copy interpolated physics state into the scene graph. */
+  sync(alpha: number) {
+    const p = this.phys;
+    this.root.position.set(
+      p.prevPos.x + (p.pos.x - p.prevPos.x) * alpha,
+      p.prevPos.y + (p.pos.y - p.prevPos.y) * alpha,
+      p.prevPos.z + (p.pos.z - p.prevPos.z) * alpha,
+    );
+    this.tmpQ.set(p.prevRot.x, p.prevRot.y, p.prevRot.z, p.prevRot.w);
+    this.root.quaternion.set(p.rot.x, p.rot.y, p.rot.z, p.rot.w);
+    this.root.quaternion.slerpQuaternions(this.tmpQ, this.root.quaternion.clone(), alpha);
+    for (let i = 0; i < 4; i++) {
+      const c = p.corners[i], w = this.wheels[i];
+      const ax = i < 2 ? this.spec.front : this.spec.rear;
+      w.steer.position.set(c.hp.x, c.hp.y - (ax.travel - c.comp), c.hp.z);
+      w.steer.rotation.set(0, c.steer, c.side * -c.camber * 0.5);
+      w.spinner.rotation.x = c.spin * (w.side > 0 ? -1 : 1);
+    }
+    if (this.wing) this.wing.rotation.x = -(p.setup.wing * Math.PI) / 180;
+    this.brakeLights.emissiveIntensity = p.tel.brake > 0.05 ? 3 : 0.4;
+    this.steeringWheel.rotation.z = -p.input.steer * ((this.spec.steering.wheelLock * Math.PI) / 180);
+  }
+}
