@@ -11,7 +11,7 @@ import { EVENT_INFO, EVENTS, type EventKind } from '../race/index';
 import { CIRCUITS } from '../tracks/index';
 
 /** events that are playable in this build */
-export const READY: EventKind[] = ['practice', 'drag', 'gt'];
+export const READY: EventKind[] = ['practice', 'drag', 'gt', 'sprint'];
 
 const CAT = { gt: 'GT', drag: 'DRAG', street: 'STREET' } as const;
 

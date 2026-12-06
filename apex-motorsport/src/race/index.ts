@@ -23,5 +23,9 @@ export function createRace(kind: EventKind, g: Game, s: Settings, base: VehicleS
     const same = VEHICLES.filter((v) => v.category === base.category);
     return new CircuitRace(g, { laps: s.laps, level: s.aiLevel, field: [...same.filter((v) => v.id !== base.id), base] });
   }
+  if (kind === 'sprint') {
+    const street = VEHICLES.filter((v) => v.category === base.category);
+    return new CircuitRace(g, { laps: 1, cars: 6, level: s.aiLevel, field: [...street.filter((v) => v.id !== base.id), base] });
+  }
   return null;
 }

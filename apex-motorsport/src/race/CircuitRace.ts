@@ -1,4 +1,5 @@
-// GT race: 8 cars, standing start from a two-column grid, 2–3 laps.
+// GT race: 8 cars, standing start from a two-column grid, 2–3 laps. On a point-to-point
+// track (city sprint) the same race runs once from the start line to the finish line.
 // Track limits (every car, same rule): leaving the track (all wheels touching the
 // ground are off the asphalt/kerbs) starts a 2 s penalty during which the gearbox is
 // held in 1st (gearLimit = 1: it shifts down and can't shift up). When the 2 s run
@@ -23,7 +24,7 @@ interface Entry {
   offences: number;
 }
 
-export interface CircuitOptions { laps: number; level: Difficulty; field: VehicleSpec[]; grid?: number; seed?: number }
+export interface CircuitOptions { laps: number; level: Difficulty; field: VehicleSpec[]; cars?: number; grid?: number; seed?: number }
 
 /** true when every wheel touching the ground is off the racing surface */
 export function offTrack(car: VehiclePhysics) {
@@ -53,12 +54,17 @@ export class CircuitRace extends Race {
   private startPos = { x: 0, z: 0 };
   private html = '';
   private gridPos: number;
+  private sprint: boolean;
+  private finishP = 0; // sprint: line distance from the start line to the finish line
 
   constructor(g: Game, private o: CircuitOptions) {
     super(g);
-    const { track, pw } = g, n = 8;
+    const { track, pw } = g, n = o.cars ?? 8;
     const line = racingLine(pw, track);
-    const startLineS = line.pts[Math.round(track.startS / 2) % line.pts.length].s;
+    const at = (s: number) => line.pts[Math.min(line.pts.length - 1, Math.round(s / 2)) % line.pts.length].s;
+    const startLineS = at(track.startS);
+    this.sprint = !track.closed;
+    if (this.sprint) { o.laps = 1; this.finishP = at(track.finishS) - startLineS; }
     this.gridPos = Math.min(n - 1, o.grid ?? Math.floor(n * 0.6));
     const me = gridSlot(track, this.gridPos);
     g.place(me.x, me.z, me.yaw);
@@ -83,7 +89,7 @@ export class CircuitRace extends Race {
     this.field.focus = g.car.pos;
     this.lights = new StartLights(g.hud.root, 2.8 + 0.4 + r() * 1.0); // five reds 0.7 s apart, out after a random hold
     this.t = -this.lights.t;
-    g.hud.toast(`${track.name} · ${o.laps}랩 · ${this.gridPos + 1}번 그리드`, 3);
+    g.hud.toast(`${track.name} · ${this.sprint ? `${(this.finishP / 1000).toFixed(1)} km` : `${o.laps}랩`} · ${this.gridPos + 1}번 그리드`, 3);
   }
 
   private entry(car: VehiclePhysics, name: string, carName: string, me: boolean): Entry {
@@ -107,7 +113,8 @@ export class CircuitRace extends Race {
   postPhysics() {
     if (this.t < 0) return;
     this.entries.forEach((e, k) => {
-      if (e.finish || this.field.state[k].lap <= e.laps.length) return; // lap 1 is timed from lights out
+      const st = this.field.state[k];
+      if (e.finish || (this.sprint ? st.progress < this.finishP : st.lap <= e.laps.length)) return; // lap 1 is timed from lights out
       const lt = this.t - e.lapStart;
       e.laps.push(lt);
       e.lapStart = this.t;
@@ -134,18 +141,18 @@ export class CircuitRace extends Race {
     notes.push(`${this.gridPos + 1}번 그리드 → ${pos}위 (${pos < this.gridPos + 1 ? `${this.gridPos + 1 - pos}계단 상승` : pos > this.gridPos + 1 ? `${pos - this.gridPos - 1}계단 하락` : '유지'})`);
     if (me.offences) notes.push(`트랙 리밋 위반 ${me.offences}회 — 위반마다 최소 2초간 1단 고정이라 크게 손해 봐요. 코너 탈출에서 가속을 조금 늦춰 보세요.`);
     if (this.jump) notes.push('부정 출발로 5초가 더해졌어요. 다섯 번째 불이 켜진 뒤 불이 꺼지는 순간 출발하세요.');
-    if (me.best && isFinite(bestAi)) notes.push(me.best <= bestAi ? `베스트 랩 ${fmtT(me.best)} — 이 레이스의 최고 랩이에요.` : `베스트 랩 ${fmtT(me.best)} · AI 최고 ${fmtT(bestAi)} (${(me.best - bestAi).toFixed(2)} s 차이)`);
+    if (!this.sprint && me.best && isFinite(bestAi)) notes.push(me.best <= bestAi ? `베스트 랩 ${fmtT(me.best)} — 이 레이스의 최고 랩이에요.` : `베스트 랩 ${fmtT(me.best)} · AI 최고 ${fmtT(bestAi)} (${(me.best - bestAi).toFixed(2)} s 차이)`);
     this.result = {
       title: pos === 1 ? '우승' : `${pos}위`,
-      sub: `${this.g.track.name} · ${this.o.laps}랩 · ${this.entries.length}대`,
-      head: ['드라이버', '차', '기록', '베스트 랩', '페널티'],
+      sub: `${this.g.track.name} · ${this.sprint ? `${(this.finishP / 1000).toFixed(1)} km` : `${this.o.laps}랩`} · ${this.entries.length}대`,
+      head: ['드라이버', '차', '기록', this.sprint ? '' : '베스트 랩', '페널티'],
       rows: st.map((s, i) => ({
         name: `${i + 1}. ${s.e.name}`, me: s.e.me,
-        cells: [s.e.carName, s.e.finish ? (i ? '+' + (s.e.finish - lead.finish).toFixed(3) : fmtT(s.e.finish)) : `${s.e.laps.length}랩`, fmtT(s.e.best), s.e.offences ? `트랙 리밋 ${s.e.offences}` : '—'],
+        cells: [s.e.carName, s.e.finish ? (i ? '+' + (s.e.finish - lead.finish).toFixed(3) : fmtT(s.e.finish)) : this.sprint ? 'DNF' : `${s.e.laps.length}랩`, this.sprint ? '' : fmtT(s.e.best), s.e.offences ? `트랙 리밋 ${s.e.offences}` : '—'],
       })),
-      stats: [['순위', `${pos} / ${this.entries.length}`], ['기록', fmtT(me.finish)], ['베스트 랩', fmtT(me.best)], ['트랙 리밋', String(me.offences)]],
+      stats: this.sprint ? [['순위', `${pos} / ${this.entries.length}`], ['기록', fmtT(me.finish)]] : [['순위', `${pos} / ${this.entries.length}`], ['기록', fmtT(me.finish)], ['베스트 랩', fmtT(me.best)], ['트랙 리밋', String(me.offences)]],
       notes,
-      record: me.best ? { key: 'gt-' + this.g.track.id.replace(/^gt-/, ''), value: me.best } : undefined,
+      record: this.sprint ? (me.finish ? { key: 'sprint', value: me.finish } : undefined) : me.best ? { key: 'gt-' + this.g.track.id.replace(/^gt-/, ''), value: me.best } : undefined,
     } satisfies RaceResult;
   }
 
@@ -157,7 +164,7 @@ export class CircuitRace extends Race {
     const cur = this.t > 0 && !me.finish ? this.t - me.lapStart : 0;
     const ahead = pos > 1 ? st[pos - 2] : null, behind = st[pos] ?? null;
     const gap = (s: { p: number; e: Entry } | null) => (s ? `${Math.abs((s.p - this.field.state[0].progress) / Math.max(10, me.car.tel.speed)).toFixed(1)} s` : '—');
-    const html = `<div class="rp-row"><div><small>POS</small><b>${pos}/${st.length}</b></div><div><small>LAP</small><b>${lap}/${this.o.laps}</b></div><div><small>TIME</small><b>${fmtT(cur) === '—' ? '0.000' : fmtT(cur)}</b></div><div><small>BEST</small><b>${fmtT(me.best)}</b></div></div>
+    const html = `<div class="rp-row"><div><small>POS</small><b>${pos}/${st.length}</b></div>${this.sprint ? `<div><small>DIST</small><b>${Math.max(0, Math.min(100, (this.field.state[0].progress / this.finishP) * 100)).toFixed(0)}%</b></div>` : `<div><small>LAP</small><b>${lap}/${this.o.laps}</b></div>`}<div><small>TIME</small><b>${fmtT(cur) === '—' ? '0.000' : fmtT(cur)}</b></div>${this.sprint ? '' : `<div><small>BEST</small><b>${fmtT(me.best)}</b></div>`}</div>
       <div class="rp-row"><div><small>앞 차</small>${gap(ahead)}</div><div><small>뒤 차</small>${gap(behind)}</div></div>
       ${me.pen > 0 ? `<div class="rp-pen">TRACK LIMITS · 1단 고정 ${me.pen.toFixed(1)} s</div>` : ''}
       <div class="rp-list">${st.map((s, i) => `<div class="${s.e.me ? 'me' : ''}"><span>${i + 1}. ${s.e.name}</span><span>${s.e.finish ? 'FIN' : s.e.pen > 0 ? 'PEN' : ''}</span></div>`).join('')}</div>`;
