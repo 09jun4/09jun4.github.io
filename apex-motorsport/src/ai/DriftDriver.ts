@@ -23,7 +23,7 @@ export function circleLine(cx: number, cz: number, r: number, left = true): Raci
     const p = P(i), q = P(i + 1), l = Math.hypot(q.x - p.x, q.z - p.z);
     return { x: p.x, y: 0, z: p.z, u: 0, s: (i / n) * 2 * Math.PI * r, curv: -sg / r, nx: (q.z - p.z) / l, nz: -(q.x - p.x) / l };
   });
-  return { pts, length: 2 * Math.PI * r, lim: 0 };
+  return { pts, length: 2 * Math.PI * r, lim: 0, closed: true };
 }
 
 export class DriftDriver implements Steppable {

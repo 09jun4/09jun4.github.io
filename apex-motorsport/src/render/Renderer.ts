@@ -10,6 +10,10 @@ export class Renderer {
   readonly camera = new THREE.PerspectiveCamera(60, 1, 0.08, 6000);
   readonly sun: THREE.DirectionalLight;
   private sunDir = new THREE.Vector3();
+  private sky: Sky;
+  private hemi: THREE.HemisphereLight;
+  private dayEnv: THREE.Texture | null = null;
+  night = false;
 
   constructor(canvas: HTMLCanvasElement, public quality: Quality) {
     const r = new THREE.WebGLRenderer({ canvas, antialias: quality === 'high', powerPreference: 'high-performance', preserveDrawingBuffer: false });
@@ -33,6 +37,7 @@ export class Renderer {
     this.sunDir.setFromSphericalCoords(1, Math.PI / 2 - elev, azim);
     u.sunPosition.value.copy(this.sunDir);
     this.scene.add(sky);
+    this.sky = sky;
 
     // Image-based lighting from the same sky
     const pmrem = new THREE.PMREMGenerator(r);
@@ -52,6 +57,7 @@ export class Renderer {
     this.scene.fog = new THREE.Fog(0x9fb3c8, 700, 3200);
     const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x56603e, 0.35);
     this.scene.add(hemi);
+    this.hemi = hemi;
     const sun = new THREE.DirectionalLight(0xfff1dc, 3.0);
     sun.castShadow = true;
     const S = quality === 'high' ? 4096 : 1024;
@@ -63,6 +69,24 @@ export class Renderer {
     this.scene.add(sun, sun.target);
     this.sun = sun;
     this.resize();
+  }
+
+  /** Night: no sky dome, a dim moon, dark fog; street lamps and windows carry the scene (emissive). */
+  setNight(on: boolean) {
+    if (on === this.night) return;
+    this.night = on;
+    this.dayEnv ??= this.scene.environment;
+    this.sky.visible = !on;
+    this.scene.background = on ? new THREE.Color(0x070a14) : null;
+    (this.scene.fog as THREE.Fog).color.set(on ? 0x0b1020 : 0x9fb3c8);
+    (this.scene.fog as THREE.Fog).far = on ? 1400 : 3200;
+    this.sun.color.set(on ? 0x9fb4ff : 0xfff1dc);
+    this.sun.intensity = on ? 0.35 : 3.0;
+    this.hemi.intensity = on ? 0.5 : 0.35;
+    this.hemi.color.set(on ? 0x5a6a9a : 0xcfe0ff);
+    this.hemi.groundColor.set(on ? 0x2a2420 : 0x56603e);
+    this.scene.environmentIntensity = on ? 0.12 : 0.75;
+    this.renderer.toneMappingExposure = on ? 0.9 : 0.62;
   }
 
   /** Keep the shadow frustum centred on the focus point. */

@@ -58,11 +58,11 @@ export function kerbTexture() {
   return tex(c);
 }
 
-export function grassTexture() {
+export function grassTexture(base: [number, number, number] = [58, 92, 34]) {
   const [c, ctx] = canvas(512, 512);
-  noise(ctx, 512, 512, [58, 92, 34], 55, 40000, 2);
+  noise(ctx, 512, 512, base, 55, 40000, 2);
   for (let i = 0; i < 60; i++) {
-    ctx.fillStyle = `rgba(${30 + Math.random() * 40},${60 + Math.random() * 40},20,0.12)`;
+    ctx.fillStyle = `rgba(${base[0] * 0.6 + Math.random() * 40},${base[1] * 0.7 + Math.random() * 40},${base[2] * 0.6},0.12)`;
     ctx.beginPath();
     ctx.arc(Math.random() * 512, Math.random() * 512, 20 + Math.random() * 60, 0, Math.PI * 2);
     ctx.fill();
@@ -108,5 +108,50 @@ export function stripeTexture() {
     ctx.fillStyle = i % 2 ? '#f2f2f2' : '#111';
     ctx.fillRect(i * 16, 16, 16, 16);
   }
+  return tex(c, false);
+}
+
+/** Plain concrete (garage decks, city pavements); lines: painted parking bays. */
+export function concreteTexture(lines = false) {
+  const [c, ctx] = canvas(512, 512);
+  noise(ctx, 512, 512, [128, 128, 124], 50, 30000, 2);
+  for (let i = 0; i < 30; i++) {
+    ctx.fillStyle = `rgba(0,0,0,${0.02 + Math.random() * 0.05})`;
+    ctx.beginPath();
+    ctx.arc(Math.random() * 512, Math.random() * 512, 10 + Math.random() * 50, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(0,0,0,.18)';
+  ctx.strokeRect(0, 0, 512, 512); // slab joints
+  if (lines) {
+    ctx.fillStyle = 'rgba(240,240,230,.75)';
+    for (let x = 0; x < 512; x += 128) ctx.fillRect(x, 0, 6, 220);
+  }
+  return tex(c);
+}
+
+/** Building facade: rows of windows; the emissive map lights some of them at night. */
+export function facadeTexture(emissive = false) {
+  const [c, ctx] = canvas(256, 512);
+  ctx.fillStyle = emissive ? '#000' : '#6d7178';
+  ctx.fillRect(0, 0, 256, 512);
+  for (let y = 12; y < 512; y += 32) for (let x = 10; x < 256; x += 31) {
+    const lit = Math.random() < 0.42;
+    ctx.fillStyle = emissive ? (lit ? `rgba(255,${200 + Math.random() * 40},${130 + Math.random() * 60},1)` : '#000') : '#2a3340';
+    ctx.fillRect(x, y, 20, 18);
+  }
+  return tex(c);
+}
+
+/** Start/finish lights tower face or simple sign. */
+export function signTexture(label: string, bg = '#16181d', fg = '#f2f2f2') {
+  const [c, ctx] = canvas(512, 128);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 512, 128);
+  ctx.fillStyle = fg;
+  ctx.font = 'bold 64px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, 256, 68);
   return tex(c, false);
 }

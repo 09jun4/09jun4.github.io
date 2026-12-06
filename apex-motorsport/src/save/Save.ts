@@ -6,6 +6,8 @@ import { VEHICLES, vehicleById } from '../vehicles';
 import { applyParts, clampSetup, PART_IDS, type Parts } from '../tuning/Tuning';
 import type { CameraMode } from '../render/CameraRig';
 import { DIFFICULTIES, type Difficulty } from '../ai/AIDriver';
+import { EVENTS, type EventKind } from '../race/index';
+import { TRACK_BUILDERS } from '../tracks/index';
 
 export interface Settings {
   abs: boolean;
@@ -21,9 +23,17 @@ export interface Settings {
   touch: 'auto' | 'on' | 'off';
   aiCount: number; // AI opponents in practice (0–7)
   aiLevel: Difficulty;
+  event: EventKind;
+  circuit: string; // GT race venue
+  laps: number; // GT race laps (2–3)
+  launchControl: boolean; // drag two-step limiter
 }
 
-export interface CarRecord { lap?: number; t100?: number; b100?: number; maxLat?: number }
+export interface CarRecord {
+  lap?: number; t100?: number; b100?: number; maxLat?: number;
+  ev?: Record<string, number>; // event bests: 'drag' ET, 'gt:<circuit>' best lap, 'sprint' time, 'drift' score (higher = better)
+}
+export const higherIsBetter = (key: string) => key === 'drift';
 
 export interface SaveData {
   v: 1;
@@ -44,6 +54,7 @@ export const defaultSave = (): SaveData => ({
   settings: {
     abs: true, tcs: true, esc: true, autoShift: true, autoClutch: true, steeringAssist: true,
     hz: 120, quality: mobile ? 'low' : 'high', volume: 0.7, camera: 'chase', touch: 'auto', aiCount: 3, aiLevel: 'intermediate',
+    event: 'practice', circuit: 'gt-coast', laps: 2, launchControl: false,
   },
   setups: {},
   parts: {},
@@ -67,6 +78,10 @@ export function sanitize(raw: unknown): SaveData {
     if (['auto', 'on', 'off'].includes(s.touch as string)) d.settings.touch = s.touch!;
     if (Number.isInteger(s.aiCount) && s.aiCount! >= 0 && s.aiCount! <= 7) d.settings.aiCount = s.aiCount!;
     if (DIFFICULTIES.includes(s.aiLevel as Difficulty)) d.settings.aiLevel = s.aiLevel!;
+    if (EVENTS.includes(s.event as EventKind)) d.settings.event = s.event!;
+    if (typeof s.circuit === 'string' && s.circuit in TRACK_BUILDERS) d.settings.circuit = s.circuit;
+    if (s.laps === 2 || s.laps === 3) d.settings.laps = s.laps;
+    if (typeof s.launchControl === 'boolean') d.settings.launchControl = s.launchControl;
   }
   // parts and setups only for known cars; setups clamped to what the fitted parts allow
   const obj = (o: unknown) => (o && typeof o === 'object' ? (o as Record<string, unknown>) : {});
@@ -85,6 +100,10 @@ export function sanitize(raw: unknown): SaveData {
         const v = (rec as CarRecord)[k];
         if (typeof v === 'number' && isFinite(v) && v > 0 && v < 3600) o[k] = v;
       }
+      const ev = (rec as CarRecord).ev;
+      if (ev && typeof ev === 'object') for (const [k, v] of Object.entries(ev).slice(0, 30)) {
+        if (k.length <= 32 && /^[a-z0-9:-]+$/.test(k) && typeof v === 'number' && isFinite(v) && v > 0 && v < 1e7) (o.ev ??= {})[k] = v;
+      }
       d.records[id.slice(0, 40)] = o;
     }
   }
@@ -99,6 +118,10 @@ export function mergeRecords(a: Record<string, CarRecord>, b: Record<string, Car
     const o = (out[id] ??= {});
     for (const k of ['lap', 't100', 'b100'] as const) if (r[k] && (!o[k] || r[k]! < o[k]!)) o[k] = r[k];
     if (r.maxLat && (!o.maxLat || r.maxLat > o.maxLat)) o.maxLat = r.maxLat;
+    for (const [k, v] of Object.entries(r.ev ?? {})) {
+      const cur = o.ev?.[k];
+      if (cur === undefined || (higherIsBetter(k) ? v > cur : v < cur)) (o.ev ??= {})[k] = v;
+    }
   }
   return out;
 }

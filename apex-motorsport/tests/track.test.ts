@@ -17,23 +17,32 @@ test('test track builds, closes and is continuous', () => {
   console.log('LEN', t.length.toFixed(0), info.join(' | '), 'startS', t.startS.toFixed(0), 'tris', t.parts.map((q) => q.surface + ':' + q.indices.length / 3).join(' '));
 });
 
-test('nothing pokes above the road surface (terrain under banked/sloped road, edge steps small)', async () => {
+test('every venue: nothing pokes above the road surface, wheels find the road (not grass) across its width', async () => {
   const { initRapier } = await import('../src/physics/PhysicsWorld');
   const { buildTrackWorld } = await import('../src/tracks/TrackPhysics');
   const { left } = await import('../src/tracks/TrackBuilder');
-  const { ROAD_HALF } = await import('../src/tracks/TestTrack');
-  const t = buildTestTrack();
-  const { pw } = buildTrackWorld(await initRapier(), t, 120, false);
-  let above = 0, below = 0;
-  for (const p of t.path) {
-    const l = left(p);
-    for (let u = -ROAD_HALF + 0.2; u <= ROAD_HALF - 0.2; u += 0.5) {
-      const g = pw.groundAt(p.x + l.x * u, p.z + l.z * u)!;
-      const d = 500 - g.dist - (p.y + u * Math.tan(p.bank));
-      above = Math.max(above, d);
-      below = Math.min(below, d);
+  const { TRACK_BUILDERS, getTrack } = await import('../src/tracks/index');
+  const R = await initRapier();
+  for (const id of Object.keys(TRACK_BUILDERS)) {
+    const t = getTrack(id);
+    const { pw } = buildTrackWorld(R, t, 120, false);
+    let above = 0, below = 0, offRoad = 0;
+    for (let i = 0; i < t.path.length - (t.closed ? 0 : 1); i++) {
+      const p = t.path[i], q = t.path[(i + 1) % t.path.length], l = left(p);
+      const my = (p.y + q.y) / 2, mx = (p.x + q.x) / 2 - p.x, mz = (p.z + q.z) / 2 - p.z;
+      for (let u = -t.halfWidth + 0.2; u <= t.halfWidth - 0.2; u += 0.5) {
+        // probe between cross-sections (a ray exactly on a shared triangle edge can slip through to the terrain)
+        const from = p.y + 2.5; // stacked levels (garage, overpass): cast from just above this one
+        const g = pw.groundAt(p.x + mx + l.x * u, p.z + mz + l.z * u, from)!;
+        const d = from - g.dist - (my + u * (Math.tan(p.bank) + Math.tan(q.bank)) / 2);
+        above = Math.max(above, d);
+        below = Math.min(below, d);
+        if (['grass', 'gravel', 'sand'].includes(g.surface.name)) offRoad++;
+      }
     }
+    expect(above, id).toBeLessThan(0.035); // kerbs (raised 2.5 cm) start at the edge
+    expect(below, id).toBeGreaterThan(-0.08); // gaps in the ribbon fall onto terrain just below it
+    expect(offRoad, id).toBe(0);
+    pw.world.free();
   }
-  expect(above).toBeLessThan(0.02);
-  expect(below).toBeGreaterThan(-0.08); // gaps in the ribbon fall onto terrain just below it
-});
+}, 120000);

@@ -10,6 +10,7 @@ export interface Waypoint {
   r: number; // corner radius (m)
   h: number; // elevation at the corner (m)
   bank?: number; // deg, banked toward the inside of the corner
+  lin?: boolean; // height changes linearly to the next waypoint (constant-grade ramps)
 }
 
 export interface Sample {
@@ -31,14 +32,17 @@ export interface WallBox { x: number; y: number; z: number; hx: number; hy: numb
 
 export const left = (p: Sample) => ({ x: p.dz, z: -p.dx }); // +X is left of +Z
 
-/** Sample a filleted closed path every `step` metres. */
-export function buildPath(wps: Waypoint[], step = 2): Sample[] {
+/** Sample a filleted path every `step` metres. Closed: a loop through all waypoints.
+ *  Open: from the first waypoint to the last (those two get no fillet) — point-to-point courses. */
+export function buildPath(wps: Waypoint[], step = 2, closed = true): Sample[] {
   const n = wps.length;
   type Seg = { kind: 'line'; ax: number; az: number; bx: number; bz: number; len: number }
     | { kind: 'arc'; cx: number; cz: number; r: number; a0: number; sweep: number; len: number; turn: number };
+  type Corner = { a: [number, number]; b: [number, number]; cx: number; cz: number; a0: number; sweep: number; turn: number; r: number; T: number };
   const segs: Seg[] = [];
-  const corners: { a: [number, number]; b: [number, number]; cx: number; cz: number; a0: number; sweep: number; turn: number; r: number; T: number }[] = [];
+  const corners: (Corner | null)[] = [];
   for (let i = 0; i < n; i++) {
+    if (!closed && (i === 0 || i === n - 1)) { corners.push(null); continue; }
     const p = wps[(i - 1 + n) % n], c = wps[i], q = wps[(i + 1) % n];
     let ix = c.x - p.x, iz = c.z - p.z;
     let ox = q.x - c.x, oz = q.z - c.z;
@@ -56,39 +60,43 @@ export function buildPath(wps: Waypoint[], step = 2): Sample[] {
     const a0 = Math.atan2(a[1] - cz, a[0] - cx);
     corners.push({ a, b, cx, cz, a0, sweep: theta, turn, r: c.r, T });
   }
-  for (let i = 0; i < n; i++) {
-    const c = corners[i], nx = corners[(i + 1) % n];
-    const len = Math.hypot(nx.a[0] - c.b[0], nx.a[1] - c.b[1]);
-    if (c.T + nx.T > Math.hypot(wps[(i + 1) % n].x - wps[i].x, wps[(i + 1) % n].z - wps[i].z) + 1e-6) {
-      throw new Error(`track: corners ${i} and ${(i + 1) % n} overlap`);
-    }
-    segs.push({ kind: 'arc', cx: c.cx, cz: c.cz, r: c.r, a0: c.a0, sweep: c.sweep, len: c.r * c.sweep, turn: c.turn });
-    segs.push({ kind: 'line', ax: c.b[0], az: c.b[1], bx: nx.a[0], bz: nx.a[1], len });
-  }
-  // corner midpoints in s, for elevation / bank interpolation
-  const total = segs.reduce((a, s) => a + s.len, 0);
+  const startOf = (i: number): [number, number] => corners[i]?.b ?? [wps[i].x, wps[i].z];
+  const endOf = (i: number): [number, number] => corners[i]?.a ?? [wps[i].x, wps[i].z];
+  // node i (waypoint) → s of its middle; used for elevation / bank interpolation
   const mids: number[] = [];
-  let acc = 0;
-  for (let i = 0; i < n; i++) {
-    mids.push(acc + segs[2 * i].len / 2);
-    acc += segs[2 * i].len + segs[2 * i + 1].len;
-  }
   const arcRange: [number, number, number][] = []; // [start, end, signed bank]
-  acc = 0;
-  for (let i = 0; i < n; i++) {
-    const bank = ((wps[i].bank ?? 0) * Math.PI) / 180;
-    arcRange.push([acc, acc + segs[2 * i].len, -corners[i].turn * bank]);
-    acc += segs[2 * i].len + segs[2 * i + 1].len;
+  let acc = 0;
+  const m = closed ? n : n - 1;
+  for (let i = 0; i < m; i++) {
+    const c = corners[i];
+    if (c) {
+      segs.push({ kind: 'arc', cx: c.cx, cz: c.cz, r: c.r, a0: c.a0, sweep: c.sweep, len: c.r * c.sweep, turn: c.turn });
+      mids.push(acc + (c.r * c.sweep) / 2);
+      arcRange.push([acc, acc + c.r * c.sweep, (-c.turn * (wps[i].bank ?? 0) * Math.PI) / 180]);
+      acc += c.r * c.sweep;
+    } else mids.push(acc);
+    const j = (i + 1) % n, A = startOf(i), B = endOf(j);
+    if ((corners[i]?.T ?? 0) + (corners[j]?.T ?? 0) > Math.hypot(wps[j].x - wps[i].x, wps[j].z - wps[i].z) + 1e-6) {
+      throw new Error(`track: corners ${i} and ${j} overlap`);
+    }
+    const len = Math.hypot(B[0] - A[0], B[1] - A[1]);
+    segs.push({ kind: 'line', ax: A[0], az: A[1], bx: B[0], bz: B[1], len });
+    acc += len;
   }
+  const total = acc;
+  if (!closed) mids.push(total);
   const heightAt = (s: number) => {
-    // cosine blend between consecutive corner heights (wraps around)
-    for (let i = 0; i < n; i++) {
-      const s0 = mids[i], s1 = i + 1 < n ? mids[i + 1] : mids[0] + total;
+    // cosine blend between consecutive node heights (linear where a waypoint asks: ramps)
+    const K = mids.length;
+    for (let i = 0; i < K; i++) {
+      const last = i + 1 === K;
+      if (last && !closed) return wps[n - 1].h;
+      const s0 = mids[i], s1 = last ? mids[0] + total : mids[i + 1];
       let ss = s;
-      if (ss < s0) ss += total;
+      if (closed && ss < s0) ss += total;
       if (ss >= s0 && ss <= s1) {
-        const t = (ss - s0) / (s1 - s0);
-        const k = (1 - Math.cos(Math.PI * t)) / 2;
+        const t = (ss - s0) / (s1 - s0 || 1);
+        const k = wps[i].lin ? t : (1 - Math.cos(Math.PI * t)) / 2;
         return wps[i].h + (wps[(i + 1) % n].h - wps[i].h) * k;
       }
     }
@@ -99,7 +107,7 @@ export function buildPath(wps: Waypoint[], step = 2): Sample[] {
     const ramp = 30;
     for (const [a, e, bk] of arcRange) {
       if (!bk) continue;
-      for (const off of [0, total, -total]) {
+      for (const off of closed ? [0, total, -total] : [0]) {
         const ss = s + off;
         let w = 0;
         if (ss >= a && ss <= e) w = 1;
@@ -115,10 +123,10 @@ export function buildPath(wps: Waypoint[], step = 2): Sample[] {
   const count = Math.round(total / step);
   const ds = total / count;
   let segI = 0, segS = 0;
-  for (let k = 0; k < count; k++) {
-    const s = k * ds;
-    while (s > segS + segs[segI].len) { segS += segs[segI].len; segI++; }
-    const g = segs[segI], u = s - segS;
+  for (let k = 0; k <= count - (closed ? 1 : 0); k++) {
+    const s = Math.min(total, k * ds);
+    while (segI < segs.length - 1 && s > segS + segs[segI].len) { segS += segs[segI].len; segI++; }
+    const g = segs[segI], u = Math.min(g.len, s - segS);
     let x: number, z: number, dx: number, dz: number, curv = 0;
     if (g.kind === 'line') {
       const t = u / g.len;

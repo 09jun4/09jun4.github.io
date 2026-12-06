@@ -20,6 +20,8 @@ export const SURFACES: Record<string, Surface> = {
   concrete: { name: 'concrete', mu: 0.92, rollRes: 0, drag: 0 },
   grass: { name: 'grass', mu: 0.5, rollRes: 0.05, drag: 0.004 },
   gravel: { name: 'gravel', mu: 0.55, rollRes: 0.12, drag: 0.012 },
+  prep: { name: 'prep', mu: 1.1, rollRes: 0, drag: 0 }, // rubbered + glued drag launch pad
+  sand: { name: 'sand', mu: 0.5, rollRes: 0.09, drag: 0.009 },
 };
 
 // Collision groups: (membership << 16) | filter

@@ -8,6 +8,7 @@ export interface TouchState {
   throttle: number;
   brake: number;
   handbrake: boolean;
+  clutch: number; // on-screen clutch pedal 0..1
 }
 
 export const KEYMAP = {
@@ -31,11 +32,12 @@ type Action = keyof typeof KEYMAP;
 export class Input {
   private down = new Set<string>();
   private pressed = new Set<Action>();
-  readonly touch: TouchState = { steer: null, throttle: 0, brake: 0, handbrake: false };
+  readonly touch: TouchState = { steer: null, throttle: 0, brake: 0, handbrake: false, clutch: 0 };
   steeringAssist = true;
   private steer = 0;
   private thr = 0;
   private brk = 0;
+  private clu = 0;
   look = 0;
 
   constructor(target: Window) {
@@ -77,7 +79,10 @@ export class Input {
     inp.throttle = Math.max(this.thr, this.touch.throttle);
     inp.brake = Math.max(this.brk, this.touch.brake);
     inp.handbrake = this.held('handbrake') || this.touch.handbrake ? 1 : 0;
-    inp.clutch = this.held('clutch') ? 1 : 0;
+    // clutch key: pressed fast, let out over ~0.3 s (a key can't feather a launch the way a foot can)
+    const kC = this.held('clutch') ? 1 : 0;
+    this.clu += (kC - this.clu) * Math.min(1, dt / (kC ? 0.04 : 0.3));
+    inp.clutch = Math.max(this.clu, this.touch.clutch);
     if (this.take('shiftUp')) inp.shiftUp = true;
     if (this.take('shiftDown')) inp.shiftDown = true;
 

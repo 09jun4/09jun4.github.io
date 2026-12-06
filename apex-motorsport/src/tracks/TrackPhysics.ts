@@ -2,7 +2,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { G_CAR, G_PROP, G_TRACK, groups, PhysicsWorld, SURFACES, type Rapier } from '../physics/PhysicsWorld';
 import { buildRacingLine, type RacingLine } from '../ai/RacingLine';
-import { ROAD_HALF, type TrackData } from './TestTrack';
+import type { TrackData } from './Track';
 
 export function buildTrackWorld(R: Rapier, track: TrackData, hz: number, cones = true) {
   const pw = new PhysicsWorld(R, hz);
@@ -21,10 +21,12 @@ export function buildTrackWorld(R: Rapier, track: TrackData, hz: number, cones =
   return { pw, cones: coneBodies };
 }
 
-/** Ground height under (x, z) on the track mesh (falls back to the terrain function). */
-export function groundY(pw: PhysicsWorld, track: TrackData, x: number, z: number) {
-  const g = pw.groundAt(x, z);
-  return g ? 500 - g.dist : track.heightAt(x, z);
+/** Ground height under (x, z) on the track mesh (falls back to the terrain function).
+ *  near: a height on the level wanted, where decks are stacked (garage, overpass). */
+export function groundY(pw: PhysicsWorld, track: TrackData, x: number, z: number, near?: number) {
+  const from = near === undefined ? 500 : near + 2.5;
+  const g = pw.groundAt(x, z, from);
+  return g ? from - g.dist : track.heightAt(x, z);
 }
 
 const lines = new WeakMap<TrackData, RacingLine>();
@@ -32,9 +34,9 @@ const lines = new WeakMap<TrackData, RacingLine>();
 export function racingLine(pw: PhysicsWorld, track: TrackData): RacingLine {
   let line = lines.get(track);
   if (!line) {
-    line = buildRacingLine(track.path, ROAD_HALF); // ponytail: one road width for now; tracks with varying width pass it per sample (Phase 5)
+    line = buildRacingLine(track.path, track.halfWidth, 1.35, track.closed); // ponytail: one road width per track; varying width would pass it per sample
     const pts = line.pts;
-    line.mu = new Float64Array(pts.length).map((_, i) => pw.groundAt(pts[i].x, pts[i].z)?.surface.mu ?? 1);
+    line.mu = new Float64Array(pts.length).map((_, i) => pw.groundAt(pts[i].x, pts[i].z, pts[i].y + 2.5)?.surface.mu ?? 1);
     lines.set(track, line);
   }
   return line;

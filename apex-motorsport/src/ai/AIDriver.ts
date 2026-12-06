@@ -43,7 +43,7 @@ export class RaceField implements Steppable {
   focus: { x: number; z: number } | null = null; // camera/player: AI far from it simulates with fewer substeps
   lod = true;
   /** startS: line distance of the start/finish line (laps count when crossing it) */
-  constructor(public line: RacingLine, public cars: VehiclePhysics[], private nearest: (x: number, z: number) => { i: number; d: number }, public startS = 0) {
+  constructor(public line: RacingLine, public cars: VehiclePhysics[], private nearest: (x: number, z: number, y?: number) => { i: number; d: number }, public startS = 0) {
     for (const c of cars) this.state.push(this.locate(c, null));
   }
 
@@ -59,14 +59,15 @@ export class RaceField implements Steppable {
     if (prev) { // local search around the last index (fast, and robust where the track crosses near itself)
       let bd = Infinity;
       for (let k = -25; k <= 25; k++) {
-        const j = (prev.i + k + n) % n, dx = pts[j].x - x, dz = pts[j].z - z, d = dx * dx + dz * dz;
+        const j = this.line.closed ? (prev.i + k + n) % n : Math.max(0, Math.min(n - 1, prev.i + k)), dx = pts[j].x - x, dz = pts[j].z - z, d = dx * dx + dz * dz;
         if (d < bd) { bd = d; best = j; }
       }
-      if (bd > 60 * 60) best = this.nearest(x, z).i;
-    } else best = this.nearest(x, z).i;
+      if (bd > 60 * 60) best = this.nearest(x, z, car.pos.y).i;
+    } else best = this.nearest(x, z, car.pos.y).i;
     const p = pts[best];
     const cx = p.x - p.nx * p.u, cz = p.z - p.nz * p.u; // track centre at this sample
     const u = (x - cx) * p.nx + (z - cz) * p.nz;
+    if (!this.line.closed) return { i: best, s: p.s, u, v: car.tel.speed, lap: 0, progress: p.s - this.startS }; // sprint: no laps
     const rel = (p.s - this.startS + L) % L, prel = prev ? (prev.s - this.startS + L) % L : rel;
     let lap = prev ? prev.lap : rel > L * 0.5 ? -1 : 0; // on the grid behind the line = lap −1, so crossing it starts lap 0
     if (prel > L * 0.8 && rel < L * 0.2) lap++;
@@ -167,7 +168,7 @@ export class AIDriver implements Steppable {
     // --- recovery: flipped, far off track or stuck → back onto the line (like the player's R) --------
     this.stuck = v < 1.5 ? this.stuck + dt : 0;
     if (upv.y < 0.3 || Math.abs(me.u) > 28 || this.stuck > 4) {
-      const p = pts[(me.i - 3 + n) % n], q = pts[me.i];
+      const p = pts[line.closed ? (me.i - 3 + n) % n : Math.max(0, me.i - 3)], q = pts[Math.max(1, me.i)];
       car.reset({ x: p.x, y: p.y + car.spec.cgHeight + 0.6, z: p.z }, Math.atan2(q.x - p.x, q.z - p.z));
       this.stuck = 0;
       this.debug.mode = 'recover';
@@ -178,7 +179,7 @@ export class AIDriver implements Steppable {
     const baseU = (i: number) => pts[i].u * this.d.line;
     const ahead = (dist: number) => {
       let j = me.i, acc = 0;
-      while (acc < dist) { const k = (j + 1) % n; acc += (pts[k].s - pts[j].s + L) % L; j = k; }
+      while (acc < dist) { const k = (j + 1) % n; if (!line.closed && k === 0) break; acc += (pts[k].s - pts[j].s + L) % L; j = k; }
       return j;
     };
 
@@ -189,7 +190,7 @@ export class AIDriver implements Steppable {
     for (let k = 0; k < this.field.cars.length; k++) {
       if (k === this.index) continue;
       const o = this.field.state[k];
-      const ds = wrap(o.s - me.s, L);
+      const ds = line.closed ? wrap(o.s - me.s, L) : o.s - me.s;
       const myU = baseU(o.i) + this.offset;
       if (ds > 0 && ds < look && Math.abs(o.u - myU) < 2.6) {
         const closing = v - o.v;
@@ -221,7 +222,7 @@ export class AIDriver implements Steppable {
     // defend: cover the inside of the next corner when someone is closing (one move, held to the corner)
     if (behindThreat && this.defendU === null && mode === 'line' && this.rand() < this.p.defend * dt * 4) {
       let c = 0;
-      for (let k = 0, j = me.i; k < 75; k++, j = (j + 1) % n) c += pts[j].curv;
+      for (let k = 0, j = me.i; k < 75; k++, j = line.closed ? (j + 1) % n : Math.min(n - 1, j + 1)) c += pts[j].curv;
       if (Math.abs(c) > 0.01) this.defendU = Math.sign(c) * Math.min(line.lim, 3.5);
     }
     if (this.defendU !== null) {

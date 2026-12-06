@@ -8,7 +8,8 @@ import { buildTrackWorld, groundY, racingLine } from '../tracks/TrackPhysics';
 import { AIDriver, PERSONALITIES, RaceField, type Difficulty } from '../ai/AIDriver';
 import { defaultSetup } from '../vehicles/types';
 import { VehiclePhysics, type DriveSettings } from '../physics/VehiclePhysics';
-import type { TrackData } from '../tracks/TestTrack';
+import type { TrackData } from '../tracks/Track';
+import type { Race, RaceResult } from '../race/Race';
 import { CameraRig, type CameraMode } from '../render/CameraRig';
 import type { Renderer } from '../render/Renderer';
 import { TrackView } from '../render/TrackView';
@@ -51,6 +52,10 @@ export class Game {
   readonly ai: { driver: AIDriver; car: VehiclePhysics; view: VehicleView }[] = [];
   private countdown = -1; // s to the AI start (3-2-1-GO)
   private cdShown = -1;
+  race: Race | null = null;
+  onFinish?: (r: RaceResult) => void;
+  private reported = false;
+  private views: VehicleView[] = []; // opponents' views (synced + disposed with the session)
 
   constructor(R: Rapier, public renderer: Renderer, public track: TrackData, spec: VehicleSpec, setup: Setup, settings: DriveSettings, hz: number, public input: Input, hudParent: HTMLElement, public audio: EngineAudio | null, camMode: CameraMode, ai?: AiOptions) {
     const built = buildTrackWorld(R, track, hz);
@@ -92,21 +97,37 @@ export class Game {
     this.countdown = 3;
   }
 
+  /** Another car on the same physics (race opponents); the caller drives its inputs. */
+  addCar(spec: VehicleSpec, setup: Setup, settings: DriveSettings, x: number, z: number, yaw: number, color: number, y?: number) {
+    const car = new VehiclePhysics(this.pw, spec, setup, settings, { x, y: groundY(this.pw, this.track, x, z, y) + spec.cgHeight + 0.05, z }, yaw);
+    const view = new VehicleView({ ...spec, body: { ...spec.body, color } }, car);
+    this.renderer.scene.add(view.root);
+    this.views.push(view);
+    return car;
+  }
+
+  /** Put the player at a grid slot / lane. */
+  place(x: number, z: number, yaw: number, y?: number) {
+    this.car.reset({ x, y: groundY(this.pw, this.track, x, z, y) + this.car.spec.cgHeight + 0.05, z }, yaw);
+    this.view.sync(1);
+  }
+
   dispose() {
-    this.renderer.scene.remove(this.trackView.group, this.view.root, ...this.ai.map((a) => a.view.root));
+    this.race?.dispose();
+    this.renderer.scene.remove(this.trackView.group, this.view.root, ...this.ai.map((a) => a.view.root), ...this.views.map((v) => v.root));
     this.hud.root.remove();
     this.pw.world.free();
   }
 
   /** Put the car back on the circuit at the nearest point, facing along it. */
   resetCar() {
-    const { i } = this.track.nearest(this.car.pos.x, this.car.pos.z);
+    const { i, d } = this.track.nearest(this.car.pos.x, this.car.pos.z, this.car.pos.y);
     const p = this.track.path[i];
-    const onPad = this.track.nearest(this.car.pos.x, this.car.pos.z).d > 30;
+    const onPad = this.track.kind === 'test' && d > 30;
     const x = onPad ? this.car.pos.x : p.x, z = onPad ? this.car.pos.z : p.z;
     const yaw = onPad ? Math.atan2(2 * (this.car.rot.w * this.car.rot.y + this.car.rot.x * this.car.rot.z), 1 - 2 * (this.car.rot.y ** 2 + this.car.rot.x ** 2)) : Math.atan2(p.dx, p.dz);
-    const g = this.pw.groundAt(x, z);
-    this.car.reset({ x, y: (g ? 500 - g.dist : p.y) + this.car.spec.cgHeight + 0.1, z }, yaw);
+    const g = this.pw.groundAt(x, z, p.y + 2.5);
+    this.car.reset({ x, y: (g ? p.y + 2.5 - g.dist : p.y) + this.car.spec.cgHeight + 0.1, z }, yaw);
     this.lapArmed = false;
     this.lap.cur = 0;
   }
@@ -130,6 +151,11 @@ export class Game {
     const alpha = this.paused ? 1 : this.acc / this.pw.dt;
     this.view.sync(alpha);
     for (const a of this.ai) a.view.sync(alpha);
+    for (const v of this.views) v.sync(alpha);
+    if (this.race) {
+      this.race.frame(dt);
+      if (this.race.result && !this.reported) { this.reported = true; this.onFinish?.(this.race.result); }
+    }
     // cones
     for (let i = 0; i < this.cones.length; i++) {
       const b = this.cones[i], t = b.translation(), r = b.rotation();
@@ -149,6 +175,7 @@ export class Game {
   }
 
   private timing(dt: number) {
+    if (this.race) return; // the race keeps its own clock
     const car = this.car, t = car.tel, L = this.track.length;
     if (this.countdown > -1) {
       this.countdown -= dt;

@@ -1,7 +1,11 @@
 import './style.css';
 import { initRapier } from './physics/PhysicsWorld';
 import { Renderer } from './render/Renderer';
-import { buildTestTrack } from './tracks/TestTrack';
+import { getTrack } from './tracks/index';
+import { createRace, EVENT_INFO } from './race/index';
+import { Results } from './ui/Results';
+import { fmtT } from './race/Race';
+import { higherIsBetter } from './save/Save';
 import { Game } from './core/Game';
 import { Input } from './core/Input';
 import { EngineAudio } from './audio/EngineAudio';
@@ -19,12 +23,12 @@ async function boot() {
   const store = new Store();
   const cloud = new Cloud(store);
   const [R] = await Promise.all([initRapier()]);
-  const track = buildTestTrack();
   let renderer = new Renderer(canvas, store.data.settings.quality);
   const input = new Input(window);
   const audio = new EngineAudio();
   const menu = new Menu(app, store, cloud);
   const garage = new Garage(app, store);
+  const results = new Results(app);
   let game: Game | null = null;
   let car: Tuned | null = null; // what is being driven
   const touch = new TouchControls(app, input, {
@@ -74,9 +78,22 @@ async function boot() {
     car = tuned(store.data, store.data.carId);
     const { spec, setup } = car;
     if (renderer.quality !== s.quality) renderer = new Renderer(canvas, s.quality);
-    game = new Game(R, renderer, track, spec, setup, { abs: s.abs, tcs: s.tcs, esc: s.esc, autoShift: s.autoShift, autoClutch: s.autoClutch }, s.hz, input, app, audio, s.camera, { count: s.aiCount, level: s.aiLevel, spec: car.base });
+    const ev = s.event, track = getTrack(EVENT_INFO[ev].track(s));
+    renderer.setNight(!!track.decor.night);
+    const practice = ev === 'practice';
+    game = new Game(R, renderer, track, spec, setup, { abs: s.abs, tcs: s.tcs, esc: s.esc, autoShift: s.autoShift, autoClutch: s.autoClutch }, s.hz, input, app, audio, s.camera, practice ? { count: s.aiCount, level: s.aiLevel, spec: car.base } : undefined);
+    game.race = createRace(ev, game, s, car.base);
     input.steeringAssist = s.steeringAssist;
     const rec = (store.data.records[spec.id] ??= {});
+    game.onFinish = (r) => {
+      let best = '';
+      if (r.record) {
+        const ev = (rec.ev ??= {}), k = r.record.key, cur = ev[k];
+        if (cur === undefined || (higherIsBetter(k) ? r.record.value > cur : r.record.value < cur)) { ev[k] = r.record.value; store.save(); best = '신기록! '; }
+        best += higherIsBetter(k) ? String(Math.round(ev[k])) : fmtT(ev[k]);
+      }
+      setTimeout(() => { if (game?.race?.result === r) { results.show(r, best); touch.show(false); } }, 900);
+    };
     game.lap.best = rec.lap ?? 0;
     game.onLap = (t) => { if (!rec.lap || t < rec.lap) { rec.lap = t; store.save(); game?.hud.toast(`베스트 랩 ${t.toFixed(3)} s`); } };
     game.onTest = (k, v) => {
@@ -86,12 +103,15 @@ async function boot() {
     menu.root.hidden = true;
     canvas.hidden = false;
     touch.show(touchOn());
-    game.hud.toast(`${spec.maker} ${spec.name} · 테스트 시설`, 3);
+    if (practice) game.hud.toast(`${spec.maker} ${spec.name} · ${track.name}`, 3);
   };
   menu.onResume = () => setPaused(false);
   menu.onReset = () => { game?.resetCar(); setPaused(false); };
+  results.onRetry = () => { results.hide(); menu.onExit(); menu.onStart(); };
+  results.onExit = () => { results.hide(); menu.onExit(); };
   menu.onExit = () => {
     if (!game) return;
+    results.hide();
     game.tests.maxLat && game.onTest?.('maxLat', game.tests.maxLat);
     game.dispose();
     game = null;

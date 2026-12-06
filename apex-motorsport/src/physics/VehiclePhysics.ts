@@ -95,6 +95,9 @@ export class VehiclePhysics {
   readonly tel: Telemetry;
   clutchEngage = 1;
   gearLimit = 99; // track-limit penalty can cap this (GT racing)
+  launchRpm = 0; // two-step launch limiter (drag launch control): ignition cut above it while > 0
+  private launchTarget = 0; // the auto clutch holds this rpm through a launch begun on the two-step
+  holdClutch = false; // auto clutch kept open (staged at the drag tree with the engine revved)
   private aero: AeroOut = { drag: 0, front: 0, rear: 0 };
   private velPrev = v3();
   private kappaBuf = [0, 0, 0, 0];
@@ -203,6 +206,7 @@ export class VehiclePhysics {
     this.gearbox.gear = this.gearbox.target = 1;
     this.gearbox.shiftT = 0;
     this.drivetrain.shaftTorque = 0;
+    this.launchTarget = 0;
     set(this.velPrev, 0, 0, 0);
     this.readState();
     Object.assign(this.prevPos, this.pos);
@@ -290,16 +294,20 @@ export class VehiclePhysics {
           // launch rpm that rises with throttle (torque band / turbo boost). At the launch
           // rpm the two balance, so the engine holds there while the clutch slips; TCS cuts pull
           // the rpm down, which smoothly lowers clutch torque through g.
-          const launchRpm = es.idleRpm + 300 + throttle * 0.42 * (es.redline - es.idleRpm);
+          if (this.launchRpm > 0) this.launchTarget = this.launchRpm;
+          const launchRpm = this.launchTarget || es.idleRpm + 300 + throttle * 0.42 * (es.redline - es.idleRpm);
           const g = clamp((rpm - launchRpm) / 600 + 1, 0, 1.6);
           this.launchEng = clamp((Math.max(30, this.engine.available()) * g) / s.clutchTorque, 0, 1);
         } else this.launchEng = side > es.idleRpm * 0.9 ? 1 : Math.max(0, this.launchEng - dt * 5);
         engage = Math.min(engage, this.launchEng);
         // Done once the clutch has synced at the driven wheels (wheelspin counts as synced).
         const wheelSide = Math.abs(gbRpm(ratio));
-        if (wheelSide > es.idleRpm + 350 && Math.abs(rpm - wheelSide) < 250) { this.launching = false; this.launchEng = 0; }
+        if (wheelSide > es.idleRpm + 350 && Math.abs(rpm - wheelSide) < 250) { this.launching = false; this.launchEng = 0; this.launchTarget = 0; }
       }
-      if (inp.handbrake > 0.3) engage = 0;
+      // over-rev protection: an automated clutch won't let the wheels drag the engine past the limiter
+      // (a forced 1st gear at speed — GT track-limit penalty — slips until the car slows into it)
+      if (Math.abs(gbRpm(ratio)) > es.limiter * 1.03) engage = 0;
+      if (inp.handbrake > 0.3 || this.holdClutch) engage = 0;
     }
     this.clutchEngage = engage;
     const clutchCap = engage * s.clutchTorque;
@@ -427,6 +435,7 @@ export class VehiclePhysics {
 
     // --- Engine + drivetrain ---------------------------------------------------------
     cut = Math.max(cut, aIn.tcsCut, aIn.escCut);
+    if (this.launchRpm > 0 && this.engine.rpm > this.launchRpm) cut = 1;
     this.engine.update(dt, thrCmd);
     this.drivetrain.step(dt, this.substeps, this.wheels, this.engine, ratio, clutchCap, s.gearbox.efficiency, cut);
 

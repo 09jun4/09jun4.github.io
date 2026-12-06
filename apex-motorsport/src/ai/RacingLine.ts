@@ -20,17 +20,20 @@ export interface LinePoint {
 
 export interface RacingLine {
   pts: LinePoint[]; length: number; lim: number;
+  closed: boolean; // loop; open lines (sprints) have a start and an end
   mu?: Float64Array; // surface grip per point (1 = dry asphalt) — drivers know where the track is wet
 }
 
-export function buildRacingLine(path: Sample[], halfWidth: number, margin = 1.35): RacingLine {
+export function buildRacingLine(path: Sample[], halfWidth: number, margin = 1.35, closed = true): RacingLine {
   const n = path.length, lim = halfWidth - margin;
+  const at = closed ? (i: number) => ((i % n) + n) % n : (i: number) => Math.max(0, Math.min(n - 1, i));
   const N = path.map(left);
   const u = new Float64Array(n);
   for (const stride of [24, 12, 6, 3, 1]) {
     for (let it = 0; it < 120; it++) {
       for (let i = 0; i < n; i++) {
-        const a = (i - stride + n) % n, b = (i + stride) % n;
+        if (!closed && (i < 2 || i > n - 3)) continue; // ends stay on the centre line
+        const a = at(i - stride), b = at(i + stride);
         const mx = (path[a].x + N[a].x * u[a] + path[b].x + N[b].x * u[b]) / 2;
         const mz = (path[a].z + N[a].z * u[a] + path[b].z + N[b].z * u[b]) / 2;
         const t = (mx - path[i].x) * N[i].x + (mz - path[i].z) * N[i].z;
@@ -45,23 +48,24 @@ export function buildRacingLine(path: Sample[], halfWidth: number, margin = 1.35
   let s = 0;
   for (let i = 0; i < n; i++) {
     pts[i].s = s;
+    if (!closed && i === n - 1) break;
     const q = pts[(i + 1) % n];
     s += Math.hypot(q.x - pts[i].x, q.z - pts[i].z);
   }
   // signed curvature from a circle through points ±k apart, then smoothed
   const k = 3, raw = new Float64Array(n);
   for (let i = 0; i < n; i++) {
-    const a = pts[(i - k + n) % n], b = pts[i], c = pts[(i + k) % n];
+    const a = pts[at(i - k)], b = pts[i], c = pts[at(i + k)];
     const abx = b.x - a.x, abz = b.z - a.z, bcx = c.x - b.x, bcz = c.z - b.z, acx = c.x - a.x, acz = c.z - a.z;
     const cr = abz * bcx - abx * bcz; // > 0 → turning left (+X is left of +Z)
     raw[i] = (2 * cr) / (Math.hypot(abx, abz) * Math.hypot(bcx, bcz) * Math.hypot(acx, acz) || 1);
   }
   for (let i = 0; i < n; i++) {
     let sum = 0;
-    for (let j = -3; j <= 3; j++) sum += raw[(i + j + n) % n];
+    for (let j = -3; j <= 3; j++) sum += raw[at(i + j)];
     pts[i].curv = sum / 7;
   }
-  return { pts, length: s, lim };
+  return { pts, length: s, lim, closed };
 }
 
 const RHO = 1.225, G = 9.81;
@@ -88,20 +92,21 @@ export function speedProfile(line: RacingLine, spec: VehicleSpec, setup: Setup, 
     v[i] = den <= 1e-6 ? vTop : Math.min(vTop, Math.sqrt((sm(i) * G) / den));
   }
   const ds = (i: number) => (pts[(i + 1) % n].s - pts[i].s + line.length) % line.length || 2;
+  const K = line.closed ? 2 * n : n - 1; // a loop is swept twice so the wrap settles
   const circle = (vv: number, i: number) => {
     const lat = vv * vv * Math.abs(pts[i].curv), lm = latMax(vv, i);
     return Math.sqrt(Math.max(0.05, 1 - (lat / lm) ** 2));
   };
   for (let pass = 0; pass < 2; pass++) {
     // braking: work backward
-    for (let k = 2 * n; k > 0; k--) {
-      const i = k % n, j = (k + 1) % n;
+    for (let k = K; k > 0; k--) {
+      const i = (k - (line.closed ? 0 : 1)) % n, j = (i + 1) % n;
       const vv = v[j];
       const dec = latMax(vv, j) * brake * circle(vv, j) + (0.5 * RHO * cd * vv * vv) / m;
       v[i] = Math.min(v[i], Math.sqrt(vv * vv + 2 * dec * ds(i)));
     }
     // acceleration: work forward
-    for (let k = 0; k < 2 * n; k++) {
+    for (let k = 0; k < K; k++) {
       const i = k % n, j = (k + 1) % n;
       const vv = Math.max(1, v[i]);
       const trac = sm(i) * G * driven * circle(vv, i);
@@ -116,7 +121,7 @@ export function speedProfile(line: RacingLine, spec: VehicleSpec, setup: Setup, 
 export function profileTime(line: RacingLine, v: Float64Array) {
   let t = 0;
   const n = v.length;
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < n - (line.closed ? 0 : 1); i++) {
     const d = (line.pts[(i + 1) % n].s - line.pts[i].s + line.length) % line.length;
     t += d / Math.max(1, (v[i] + v[(i + 1) % n]) / 2);
   }

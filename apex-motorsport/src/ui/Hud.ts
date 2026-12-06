@@ -31,6 +31,7 @@ export class Hud {
   private toastEl = el('div', 'hud-toast');
   private toastT = 0;
   pos = ''; // race position, e.g. '3/8'
+  race = false; // a race draws its own timing panel
 
   constructor(parent: HTMLElement) {
     const cluster = el('div', 'hud-cluster');
@@ -68,7 +69,8 @@ export class Hud {
       ['ABS', st.abs, a.absActive], ['TCS', st.tcs, a.tcsActive], ['ESC', st.esc, a.escActive],
     ].map(([n, on, act]) => `<span class="${on ? 'on' : 'off'} ${act ? 'act' : ''}">${n}</span>`).join('') +
       `<span class="on">${st.autoShift ? 'AUTO' : 'MANUAL'}</span>`;
-    this.timing.innerHTML = (this.pos ? `<div><small>POS</small><b>${this.pos}</b></div>` : '') + `<div><small>LAP ${lap.lap}</small><b>${fmt(lap.cur)}</b></div><div><small>LAST</small>${fmt(lap.last)}</div><div><small>BEST</small>${fmt(lap.best)}</div>`;
+    this.timing.hidden = this.tests.hidden = this.race;
+    if (!this.race) this.timing.innerHTML = (this.pos ? `<div><small>POS</small><b>${this.pos}</b></div>` : '') + `<div><small>LAP ${lap.lap}</small><b>${fmt(lap.cur)}</b></div><div><small>LAST</small>${fmt(lap.last)}</div><div><small>BEST</small>${fmt(lap.best)}</div>`;
     this.tests.innerHTML = `<div><small>0→100</small>${tests.t100 ? tests.t100.toFixed(2) + ' s' : '—'}</div><div><small>100→0</small>${tests.b100 ? tests.b100.toFixed(1) + ' m' : '—'}</div><div><small>MAX G</small>${tests.maxLat.toFixed(2)}</div>`;
     const w: string[] = [];
     if (t.balance === 'under') w.push('UNDERSTEER');

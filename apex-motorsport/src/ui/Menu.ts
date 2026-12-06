@@ -7,6 +7,11 @@ import { dyno } from '../tuning/Tuning';
 import { bindSetup, setupHtml } from './Garage';
 import { CAMERA_LABEL, CAMERA_MODES } from '../render/CameraRig';
 import { DIFF_LABEL, DIFFICULTIES } from '../ai/AIDriver';
+import { EVENT_INFO, EVENTS, type EventKind } from '../race/index';
+import { CIRCUITS } from '../tracks/index';
+
+/** events that are playable in this build */
+export const READY: EventKind[] = ['practice', 'drag', 'gt'];
 
 const CAT = { gt: 'GT', drag: 'DRAG', street: 'STREET' } as const;
 
@@ -61,6 +66,21 @@ export class Menu {
     </div>`;
   }
 
+  private events(s: Settings) {
+    const ev = s.event, lvl = (dis = false) => `<label>AI 난이도 <select data-set="aiLevel" ${dis ? 'disabled' : ''}>${DIFFICULTIES.map((k) => `<option value="${k}" ${s.aiLevel === k ? 'selected' : ''}>${DIFF_LABEL[k]}</option>`).join('')}</select></label>`;
+    const cards = EVENTS.map((k) => {
+      const ok = READY.includes(k);
+      return `<button class="ev ${k === ev ? 'sel' : ''}" data-ev="${k}" aria-pressed="${k === ev}" ${ok ? '' : 'disabled'}><b>${EVENT_INFO[k].name}</b><span>${ok ? EVENT_INFO[k].desc : '준비 중'}</span></button>`;
+    }).join('');
+    let opts = '';
+    if (ev === 'practice') opts = `<label>AI 상대 <select data-set="aiCount">${[0, 1, 2, 3, 4, 5, 6, 7].map((k) => `<option value="${k}" ${s.aiCount === k ? 'selected' : ''}>${k ? k + '대' : '없음 (혼자 주행)'}</option>`).join('')}</select></label>${lvl(!s.aiCount)}`;
+    else if (ev === 'drag') opts = `${lvl()}<label class="tog mini"><input type="checkbox" data-set="launchControl" ${s.launchControl ? 'checked' : ''}><span>런치 컨트롤</span><small>정지 상태에서 회전수 제한 (투스텝)</small></label>`;
+    else if (ev === 'gt') opts = `<label>서킷 <select data-set="circuit">${CIRCUITS.map((c) => `<option value="${c.id}" ${s.circuit === c.id ? 'selected' : ''}>${c.name}</option>`).join('')}</select></label><label>랩 <select data-set="laps"><option value="2" ${s.laps === 2 ? 'selected' : ''}>2랩</option><option value="3" ${s.laps === 3 ? 'selected' : ''}>3랩</option></select></label>${lvl()}`;
+    else opts = lvl();
+    const info = ev === 'gt' ? CIRCUITS.find((c) => c.id === s.circuit)?.desc ?? '' : '';
+    return `<div class="evs">${cards}</div><div class="sets ai-row">${opts}</div>${info ? `<p class="ev-info">${info}</p>` : ''}`;
+  }
+
   private account() {
     const c = this.cloud;
     const app = inAppBrowser();
@@ -90,22 +110,20 @@ export class Menu {
         <div class="car-spec">${v.engine.label} · ${v.drive.layout} · ${Math.round(v.mass)} kg · ${Math.round(v.frontWeight * 100)}:${Math.round(100 - v.frontWeight * 100)}</div>
         <div class="car-nums"><div><b>${p.ps}</b><small>PS</small></div><div><b>${p.nm}</b><small>Nm</small></div><div><b>${(v.mass / p.ps).toFixed(2)}</b><small>kg/PS</small></div></div>
         <p class="car-blurb">${v.blurb}</p>
-        <div class="car-rec"><span>랩 ${fmt(r.lap)}</span><span>0→100 ${r.t100 ? r.t100.toFixed(2) + 's' : '—'}</span><span>100→0 ${r.b100 ? r.b100.toFixed(1) + 'm' : '—'}</span></div>
+        <div class="car-rec"><span>랩 ${fmt(r.lap)}</span>${r.ev?.drag ? `<span>드래그 ${r.ev.drag.toFixed(3)}s</span>` : ''}${r.ev?.drift ? `<span>드리프트 ${Math.round(r.ev.drift)}</span>` : ''}<span>0→100 ${r.t100 ? r.t100.toFixed(2) + 's' : '—'}</span><span>100→0 ${r.b100 ? r.b100.toFixed(1) + 'm' : '—'}</span></div>
       </button>`;
     }).join('');
     this.root.innerHTML = `
       <header class="m-head"><div class="logo">APEX<span>MOTORSPORT</span></div><div class="acct-wrap">${this.account()}</div></header>
-      <section><h2>차량 <small>Phase 4 · 15대 중 3대</small></h2><div class="cars">${cards}</div></section>
+      <section><h2>차량 <small>Phase 5 · ${VEHICLES.length}대</small></h2><div class="cars">${cards}</div></section>
       <section class="row2">
-        <div><h2>운전 보조</h2>${this.aids(s)}</div>
-        <div><h2>설정</h2>${this.settings(s)}
-          <div class="track-card"><b>APEX Proving Ground</b><span>테스트 시설 · 핸들링 서킷 2.9 km + 다이내믹 패드(스키드패드 · 슬라럼 · 제동 박스)</span></div>
-          <div class="sets ai-row"><label>AI 상대 <select data-set="aiCount">${[0, 1, 2, 3, 4, 5, 6, 7].map((k) => `<option value="${k}" ${s.aiCount === k ? 'selected' : ''}>${k ? k + '대' : '없음 (혼자 주행)'}</option>`).join('')}</select></label>
-            <label>AI 난이도 <select data-set="aiLevel" ${s.aiCount ? '' : 'disabled'}>${DIFFICULTIES.map((k) => `<option value="${k}" ${s.aiLevel === k ? 'selected' : ''}>${DIFF_LABEL[k]}</option>`).join('')}</select></label></div>
-          <div class="go-row"><button class="garage-btn" data-act="garage">차고 · 튜닝</button><button class="primary" data-act="start">주행 시작</button></div>
+        <div><h2>운전 보조</h2>${this.aids(s)}<h2 class="mt">설정</h2>${this.settings(s)}</div>
+        <div><h2>이벤트</h2>
+          ${this.events(s)}
+          <div class="go-row"><button class="garage-btn" data-act="garage">차고 · 튜닝</button><button class="primary" data-act="start">${s.event === 'practice' ? '주행 시작' : '레이스 시작'}</button></div>
         </div>
       </section>
-      <footer class="m-foot">W/S 가속·브레이크 · A/D 조향 · Space 핸드브레이크 · Shift/Ctrl 변속 · C 카메라 · R 리셋 · T 텔레메트리 · Esc 일시정지
+      <footer class="m-foot">W/S 가속·브레이크 · A/D 조향 · Space 핸드브레이크 · Shift/Ctrl 변속 · 1–7 H 패턴(드래그) · Z 클러치 · C 카메라 · R 리셋 · T 텔레메트리 · Esc 일시정지
         · <a href="/feedback/?work=/apex-motorsport/">의견 남기기</a> · <a href="/">작품 목록</a></footer>`;
     this.pause.innerHTML = `<div class="p-box"><h2>일시정지</h2>
       <div class="p-btns"><button class="primary" data-act="resume">계속</button><button data-act="reset">차 리셋 (R)</button><button data-act="exit">메뉴로</button></div>
@@ -115,6 +133,13 @@ export class Menu {
 
   private click(e: Event) {
     const t = e.target as HTMLElement;
+    const evb = t.closest<HTMLElement>('[data-ev]');
+    if (evb) {
+      this.store.data.settings.event = evb.dataset.ev as EventKind;
+      this.store.save();
+      this.render();
+      return;
+    }
     const car = t.closest<HTMLElement>('[data-car]');
     if (car) {
       this.store.data.carId = car.dataset.car!;
@@ -138,11 +163,11 @@ export class Menu {
     if (!k) return;
     const s = this.store.data.settings as unknown as Record<string, unknown>;
     if (t.type === 'checkbox') s[k] = t.checked;
-    else if (k === 'hz' || k === 'aiCount') s[k] = Number(t.value);
+    else if (k === 'hz' || k === 'aiCount' || k === 'laps') s[k] = Number(t.value);
     else if (k === 'volume') s[k] = Number(t.value);
     else s[k] = t.value;
     this.store.save();
-    if (k === 'aiCount') this.root.querySelector<HTMLSelectElement>('[data-set=aiLevel]')!.disabled = !Number(t.value);
+    if (k === 'aiCount' || k === 'circuit') this.render();
     this.onSettings(this.store.data.settings);
   }
 }
