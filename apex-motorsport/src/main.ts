@@ -5,6 +5,7 @@ import { getTrack } from './tracks/index';
 import { createRace, EVENT_INFO } from './race/index';
 import { Results } from './ui/Results';
 import { fmtT } from './race/Race';
+import { DriftDriver } from './ai/DriftDriver'; // dev hook: scripted drift runs
 import { higherIsBetter } from './save/Save';
 import { Game } from './core/Game';
 import { Input } from './core/Input';
@@ -142,7 +143,7 @@ async function boot() {
   requestAnimationFrame(loop);
   loading.remove();
   // dev hook for automated checks (screenshots / smoke tests)
-  (window as unknown as { apex: unknown }).apex = { store, get game() { return game; }, start: () => menu.onStart() };
+  (window as unknown as { apex: unknown }).apex = { store, get game() { return game; }, start: () => menu.onStart(), DriftDriver };
 }
 
 boot().catch((e) => {

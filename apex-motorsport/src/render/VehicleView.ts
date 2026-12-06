@@ -80,6 +80,7 @@ function makeWheel(radius: number, width: number, front: boolean) {
 }
 
 interface WheelRig { steer: THREE.Group; spinner: THREE.Object3D; side: number }
+const MODELS = new Map<string, Promise<THREE.Object3D | null>>(); // one download + parse per model
 
 export class VehicleView {
   readonly root = new THREE.Group(); // at the CoG, follows the physics body
@@ -234,25 +235,50 @@ export class VehicleView {
   private async tryLoadModel() {
     const url = `./models/${this.spec.id}.glb`;
     try {
-      const head = await fetch(url, { method: 'HEAD' });
-      if (!head.ok || !(head.headers.get('content-type') ?? '').match(/gltf|octet|model/)) return;
-      const gltf = await new GLTFLoader().loadAsync(url);
-      const m = gltf.scene;
-      m.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      let load = MODELS.get(url);
+      if (!load) {
+        load = fetch(url, { method: 'HEAD' }).then((head) => (head.ok && (head.headers.get('content-type') ?? '').match(/gltf|octet|model/) ? new GLTFLoader().loadAsync(url).then((g) => g.scene) : null));
+        MODELS.set(url, load);
+      }
+      const src = await load;
+      if (!src) return;
+      const m = src.clone(true); // shares geometry and materials with other cars of this model
+      m.updateMatrixWorld(true);
+      // the engine bay sits under a closed bonnet: never visible, so don't draw it
+      const bay = m.getObjectByName('EngineBay');
+      if (bay) bay.visible = false;
+      m.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.castShadow = true; mesh.receiveShadow = true;
+        const mat = mesh.material as THREE.MeshStandardMaterial;
+        if (mat?.name === 'Paint') { mesh.material = mat.clone(); (mesh.material as THREE.MeshStandardMaterial).color.setHex(this.spec.body.color); }
+      });
       this.body.clear();
       this.interior.visible = false;
       this.outer = this.inner = []; // a real model brings its own cockpit
       this.body.add(m);
       this.wing = m.getObjectByName('wing') ?? null;
       for (let i = 0; i < 4; i++) {
-        const w = m.getObjectByName(['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR'][i]);
-        if (w) {
-          this.wheels[i].spinner.parent!.visible = false;
-          w.removeFromParent();
-          this.wheels[i].steer.add(w);
-          this.wheels[i].spinner = w;
-          w.position.set(0, 0, 0);
-        }
+        const k = ['FL', 'FR', 'RL', 'RR'][i];
+        const w = m.getObjectByName('wheel_' + k) ?? m.getObjectByName('Wheel_' + k);
+        if (!w) continue;
+        // re-pivot on the wheel centre (in the corner node's own frame — models may bake the
+        // geometry in car space, or mirror the right side with a 180° turn about Y)
+        w.matrixWorld.identity();
+        const box = new THREE.Box3();
+        for (const ch of w.children) box.expandByObject(ch, true);
+        const c = box.getCenter(new THREE.Vector3());
+        const spin = w.getObjectByName(`Wheel_${k}_Spin`) ?? w;
+        for (const ch of w.children) if (ch !== spin) ch.position.sub(c);
+        if (spin !== w) for (const ch of spin.children) ch.position.sub(c);
+        this.wheels[i].spinner.parent!.visible = false;
+        w.removeFromParent();
+        this.wheels[i].steer.add(w);
+        w.position.set(0, 0, 0);
+        this.wheels[i].spinner = spin;
+        // spin sign follows the wheel's axle direction (mirrored wheels turn the other way locally)
+        this.wheels[i].side = new THREE.Vector3(1, 0, 0).applyQuaternion(w.quaternion).x < 0 ? 1 : -1;
       }
     } catch {
       /* no model: keep the placeholder */

@@ -75,7 +75,10 @@ export function speedProfile(line: RacingLine, spec: VehicleSpec, setup: Setup, 
   const { pts } = line, n = pts.length;
   const m = spec.mass;
   // effective lateral friction of a car on these tires (load sensitivity, slip balance): ~0.86 × tire μ (measured: the GT car holds ~1.15 g on μ 1.24 tires; this leaves a margin)
-  const mu = 0.86 * (spec.front.tire.mu + spec.rear.tire.mu) / 2 * grip;
+  const lat = (t: typeof spec.front.tire) => t.mu * (t.latMu ?? 1); // cornering grip (drag radials have less sideways)
+  // the axles share the corner, but a much weaker axle (drag radials sideways, skinny fronts) limits it
+  const lf = lat(spec.front.tire), lr = lat(spec.rear.tire);
+  const mu = 0.86 * (Math.abs(lf - lr) < 0.05 * Math.min(lf, lr) ? (lf + lr) / 2 : Math.min(lf, lr)) * grip;
   const a = spec.aero;
   const cl = Math.max(0, a.clAFront + a.clARear + a.wingClPerDeg * setup.wing);
   const cd = a.cdA + a.wingCdPerDeg * setup.wing;

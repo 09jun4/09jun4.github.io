@@ -72,7 +72,7 @@ export function tireForces(t: TireState, Fz: number, kappa: number, tanA: number
   const camMu = Math.max(0.6, 1 - s.camberSens * dc * dc);
   const base = s.mu * muSurf * pressMu * loadMu;
   const muX = base * (1 - 0.35 * s.camberSens * camber * camber);
-  const muY = base * camMu;
+  const muY = base * camMu * (s.latMu ?? 1);
   const kPk = s.peakSlip * stiff * (1 + 0.15 * (load - 1));
   const aPk = Math.tan((s.peakAngle * Math.PI) / 180) * stiff * (1 + 0.25 * (load - 1));
   const sx = kappa / kPk;

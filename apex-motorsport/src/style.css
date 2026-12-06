@@ -208,6 +208,13 @@ h2.mt { margin-top: 22px; }
 .rp-pen { color: #111; background: var(--warn); border-radius: 8px; padding: 6px 10px; font-weight: 800; }
 .rp-list { display: grid; gap: 2px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .rp-list div { display: flex; justify-content: space-between; gap: 10px; color: var(--dim); }
+.dr-chain { display: flex; gap: 10px; align-items: baseline; opacity: .45; }
+.dr-chain.on { opacity: 1; }
+.dr-chain b { font-size: 22px; color: var(--accent2); }
+.dr-chain span { font-weight: 800; letter-spacing: .06em; }
+.dr-bars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.dr-f i { display: block; height: 5px; border-radius: 3px; background: linear-gradient(90deg, #b59cff var(--v), rgba(255,255,255,.12) var(--v)); }
+.dr-flash { font-weight: 900; letter-spacing: .08em; color: #111; background: #ffd34d; border-radius: 8px; padding: 4px 10px; justify-self: start; }
 .rp-list div.me { color: var(--text); font-weight: 700; }
 .dr-tree { font-weight: 900; letter-spacing: .2em; font-size: 14px; color: var(--dim); }
 .dr-tree.staged, .dr-tree.ready { color: #ffcf3a; }

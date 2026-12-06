@@ -4,6 +4,7 @@ import type { Settings } from '../save/Save';
 import type { VehicleSpec } from '../vehicles/types';
 import { DragRace } from './DragRace';
 import { CircuitRace } from './CircuitRace';
+import { DriftRace } from './DriftRace';
 import { VEHICLES } from '../vehicles';
 import type { Race } from './Race';
 
@@ -27,5 +28,6 @@ export function createRace(kind: EventKind, g: Game, s: Settings, base: VehicleS
     const street = VEHICLES.filter((v) => v.category === base.category);
     return new CircuitRace(g, { laps: 1, cars: 6, level: s.aiLevel, field: [...street.filter((v) => v.id !== base.id), base] });
   }
+  if (kind === 'drift') return new DriftRace(g);
   return null;
 }

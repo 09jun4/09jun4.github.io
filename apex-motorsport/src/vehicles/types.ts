@@ -58,6 +58,7 @@ export interface TireSpec {
   width: number; // m (visual + contact patch scale)
   inertia: number; // kg·m² wheel + tire + brake disc
   mu: number; // peak friction at nominal load and optimal pressure
+  latMu?: number; // lateral peak as a fraction of mu (default 1; drag radials ≈ 0.6)
   loadSens: number; // fractional mu loss per +100% load
   nominalLoad: number; // N
   peakSlip: number; // slip ratio at peak Fx

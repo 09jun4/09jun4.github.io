@@ -4,11 +4,13 @@ import { buildTestTrack } from './TestTrack';
 import { buildDragStrip } from './DragStrip';
 import { buildCircuit, CIRCUIT_DEFS } from './Circuits';
 import { buildCity } from './City';
+import { buildGarage } from './Garage';
 
 export const TRACK_BUILDERS: Record<string, () => TrackData> = {
   proving: buildTestTrack,
   dragway: buildDragStrip,
   city: buildCity,
+  garage: buildGarage,
   ...Object.fromEntries(CIRCUIT_DEFS.map((d) => [d.id, () => buildCircuit(d)])),
 };
 

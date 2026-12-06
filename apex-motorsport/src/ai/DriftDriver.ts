@@ -36,7 +36,7 @@ export class DriftDriver implements Steppable {
   private rand: () => number;
   readonly d: (typeof DRIFT)[Difficulty];
   readonly gear: number;
-  readonly dir: number; // +1 left-hand path (car rotates left, β < 0), −1 right
+  dir: number; // +1 left-hand path (car rotates left, β < 0), −1 right
 
   /** betaRef: slip angle to hold (deg); speed: m/s to carry into and through the drift */
   constructor(public car: VehiclePhysics, public line: RacingLine, difficulty: Difficulty, public betaRef = 28, public speed = 15, seed = 1) {
@@ -66,6 +66,11 @@ export class DriftDriver implements Steppable {
       if (d < bd) { bd = d; best = j; }
     }
     this.i = best;
+    // which way the course bends just ahead (keeps the last direction through straights): a
+    // path with left and right corners gets slides both ways, linked by transitions
+    let c = 0;
+    for (let k = 0; k < 12; k++) c += pts[(best + k) % n].curv;
+    if (Math.abs(c) > 12 / 80) this.dir = Math.sign(c);
     const v = Math.max(0, tel.speed);
     const Ld = Math.max(6, Math.min(20, 4 + v * 0.4));
     const j = (best + Math.round(Ld / 2)) % n;
