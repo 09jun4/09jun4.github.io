@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { left, type MeshPart } from '../tracks/TrackBuilder';
 import type { TrackData, Theme } from '../tracks/Track';
-import { asphaltRough, asphaltTexture, boardTexture, concreteTexture, facadeTexture, grassTexture, gravelTexture, kerbTexture, padTexture, stripeTexture } from './Textures';
+import { asphaltRough, asphaltTexture, boardTexture, chevronTexture, concreteTexture, facadeTexture, fenceTexture, grassTexture, gravelTexture, hazardTexture, kerbTexture, padTexture, parkingSignTexture, stripeTexture } from './Textures';
 
 function geometry(p: MeshPart) {
   const g = new THREE.BufferGeometry();
@@ -26,7 +26,7 @@ export class TrackView {
     const dec = track.decor, night = !!dec.night;
     const rough = asphaltRough();
     const ground = grassTexture(GROUND[dec.theme]);
-    const conc = new THREE.MeshStandardMaterial({ map: concreteTexture(dec.theme === 'garage'), roughness: 0.9 });
+    const conc = new THREE.MeshStandardMaterial({ map: concreteTexture(dec.theme === 'garage'), roughness: dec.theme === 'garage' ? 0.42 : 0.9, envMapIntensity: dec.theme === 'garage' ? 1.3 : 1 }); // garage: wet, reflective slab
     const mats: Record<string, THREE.Material> = {
       asphalt: new THREE.MeshStandardMaterial({ map: asphaltTexture(), roughnessMap: rough, roughness: night ? 0.7 : 0.92, metalness: 0 }),
       wet: new THREE.MeshStandardMaterial({ map: asphaltTexture(true), roughness: 0.18, metalness: 0.1, envMapIntensity: 1.4 }),
@@ -88,13 +88,36 @@ export class TrackView {
     const concrete = new THREE.MeshStandardMaterial({ color: night ? 0x8d8d88 : 0xbdbdb6, roughness: 0.9 });
     const tires = new THREE.MeshStandardMaterial({ color: 0x1c1c1e, roughness: 0.95 });
     const box = new THREE.BoxGeometry(1, 1, 1);
+    // chevron panels: one material per wall length (rounded) so the arrows keep their shape
+    const chev = chevronTexture(), chevMats = new Map<number, THREE.Material>();
+    const chevron = (len: number) => {
+      const k = Math.max(1, Math.round(len / 2.6));
+      let m = chevMats.get(k);
+      if (!m) { const t = chev.clone(); t.repeat.set(k, 1); t.needsUpdate = true; chevMats.set(k, (m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 }))); }
+      return m;
+    };
+    const fenceT = fenceTexture(), fenceMats = new Map<number, THREE.Material>();
+    const fence = (len: number, h: number) => {
+      const k = Math.max(1, Math.round(len * 2)) * 100 + Math.round(h * 4);
+      let m = fenceMats.get(k);
+      if (!m) { const t = fenceT.clone(); t.repeat.set(len / 2, h / 2); t.needsUpdate = true; fenceMats.set(k, (m = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.6 }))); }
+      return m;
+    };
+    const plane = new THREE.PlaneGeometry(1, 1);
     for (const w of track.walls) {
-      const m = new THREE.Mesh(box, w.kind === 'tires' ? tires : concrete);
+      const m = new THREE.Mesh(box, w.kind === 'tires' ? tires : w.kind === 'chevron' ? chevron(w.hz * 2) : concrete);
       m.scale.set(w.hx * 2, w.hy * 2, w.hz * 2);
       m.position.set(w.x, w.y, w.z);
       m.rotation.y = w.yaw;
       m.castShadow = m.receiveShadow = true;
       this.group.add(m);
+      if (w.fence) {
+        const f = new THREE.Mesh(plane, fence(w.hz * 2, w.fence));
+        f.scale.set(w.hz * 2, w.fence, 1);
+        f.position.set(w.x, w.y + w.hy + w.fence / 2, w.z);
+        f.rotation.y = w.yaw + Math.PI / 2;
+        this.group.add(f);
+      }
     }
 
     // Braking boards
@@ -111,12 +134,16 @@ export class TrackView {
 
     // Buildings / decks / stands
     const facade = facadeTexture(), glow = night ? facadeTexture(true) : null;
+    const hazard = new THREE.MeshStandardMaterial({ map: hazardTexture(), roughness: 0.6 }), pSign = parkingSignTexture();
     for (const b of dec.boxes ?? []) {
       const mat = b.windows
         ? new THREE.MeshStandardMaterial({ map: facade, color: b.color, roughness: 0.8, emissiveMap: glow, emissive: glow ? 0xffffff : 0x000000, emissiveIntensity: glow ? 0.9 : 0 })
         : new THREE.MeshStandardMaterial({ color: b.color, roughness: 0.75, emissive: b.emissive ?? 0 });
       if (b.windows) { mat.map = facade.clone(); mat.map.repeat.set(Math.max(1, b.w / 12), Math.max(1, b.h / 24)); mat.map.needsUpdate = true; if (glow) { mat.emissiveMap = glow.clone(); mat.emissiveMap.repeat.copy(mat.map.repeat); mat.emissiveMap.needsUpdate = true; } }
-      const m = new THREE.Mesh(box, mat);
+      let faces: THREE.Material | THREE.Material[] = mat;
+      if (b.hazard) faces = hazard;
+      if (b.sign) { const sm = new THREE.MeshStandardMaterial({ map: pSign, roughness: 0.5, emissive: night ? 0x223355 : 0, emissiveMap: pSign, emissiveIntensity: night ? 1.4 : 0 }); faces = [sm, sm, mat, mat, sm, sm]; }
+      const m = new THREE.Mesh(box, faces);
       m.scale.set(b.w, b.h, b.d);
       m.position.set(b.x, b.y, b.z);
       m.rotation.y = b.yaw ?? 0;

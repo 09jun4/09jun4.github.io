@@ -6,7 +6,7 @@ import { left, ribbon, type MeshPart, type Sample, type WallBox } from './TrackB
 export type TrackKind = 'test' | 'circuit' | 'drag' | 'street' | 'garage';
 export type Theme = 'facility' | 'forest' | 'desert' | 'coast' | 'alpine' | 'city' | 'garage' | 'strip';
 
-export interface DecorBox { x: number; y: number; z: number; w: number; h: number; d: number; yaw?: number; color: number; windows?: boolean; emissive?: number }
+export interface DecorBox { x: number; y: number; z: number; w: number; h: number; d: number; yaw?: number; color: number; windows?: boolean; emissive?: number; sign?: 'P'; hazard?: boolean }
 export interface TrackDecor {
   theme: Theme;
   night?: boolean;
@@ -39,6 +39,7 @@ export interface TrackData {
   heightAt: (x: number, z: number) => number; // terrain (visual + physics)
   /** nearest centre-line sample; give y where the course crosses over itself */
   nearest: (x: number, z: number, y?: number) => { i: number; d: number };
+  openS?: [number, number][]; // stretches with no walls at the lane edges (open decks)
   decor: TrackDecor;
 }
 

@@ -84,7 +84,8 @@ export class DriftRace extends Race {
     const grounded = car.tel.surface.some((s) => s !== 'air');
     // wall hit: a sudden loss of speed next to a wall (harder than any brake can do)
     const l = { x: p.dz, z: -p.dx }, u = (car.pos.x - p.x) * l.x + (car.pos.z - p.z) * l.z;
-    const gap = track.halfWidth - Math.abs(u) - 1.0;
+    const open = track.openS?.some(([a, b]) => p.s >= a && p.s <= b);
+    const gap = open ? 9 : track.halfWidth - Math.abs(u) - 1.0; // no wall to be close to on an open deck
     const decel = (this.vPrev - v) / dt;
     this.vPrev = v;
     if (decel > 16 && gap < 0.8) {

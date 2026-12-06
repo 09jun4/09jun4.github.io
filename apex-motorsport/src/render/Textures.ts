@@ -155,3 +155,60 @@ export function signTexture(label: string, bg = '#16181d', fg = '#f2f2f2') {
   ctx.fillText(label, 256, 68);
   return tex(c, false);
 }
+
+/** Red/white chevron barrier panel (helix and hairpin walls); u along the wall, one panel per repeat. */
+export function chevronTexture() {
+  const [c, ctx] = canvas(256, 128);
+  ctx.fillStyle = '#e9e6df';
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.fillStyle = '#c4202a';
+  for (const x0 of [20, 140]) {
+    ctx.beginPath();
+    ctx.moveTo(x0, 12); ctx.lineTo(x0 + 44, 12); ctx.lineTo(x0 + 92, 64); ctx.lineTo(x0 + 44, 116); ctx.lineTo(x0, 116); ctx.lineTo(x0 + 48, 64);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(40,30,20,.12)';
+  for (let i = 0; i < 400; i++) ctx.fillRect(Math.random() * 256, Math.random() * 128, 2, 2); // grime
+  return tex(c);
+}
+
+/** Yellow/black hazard stripes (column guards). */
+export function hazardTexture() {
+  const [c, ctx] = canvas(128, 128);
+  ctx.fillStyle = '#e8b81c';
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillStyle = '#17171a';
+  for (let k = -128; k < 256; k += 48) { ctx.beginPath(); ctx.moveTo(k, 128); ctx.lineTo(k + 24, 128); ctx.lineTo(k + 152, 0); ctx.lineTo(k + 128, 0); ctx.closePath(); ctx.fill(); }
+  return tex(c);
+}
+
+/** Chain-link fence (alpha-tested), one 1 m cell grid per 0.5 repeat. */
+export function fenceTexture() {
+  const [c, ctx] = canvas(128, 128);
+  ctx.clearRect(0, 0, 128, 128);
+  ctx.strokeStyle = 'rgba(170,176,182,1)';
+  ctx.lineWidth = 3;
+  for (let k = -128; k <= 256; k += 16) {
+    ctx.beginPath(); ctx.moveTo(k, 0); ctx.lineTo(k + 128, 128); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(k, 128); ctx.lineTo(k + 128, 0); ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(90,94,100,1)';
+  ctx.fillRect(0, 0, 128, 6); // top rail
+  return tex(c);
+}
+
+/** Square parking sign: white P on blue. */
+export function parkingSignTexture() {
+  const [c, ctx] = canvas(256, 256);
+  ctx.fillStyle = '#1f4f9a';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = '#e8eef8';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(14, 14, 228, 228);
+  ctx.fillStyle = '#f4f6fa';
+  ctx.font = 'bold 190px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('P', 128, 140);
+  return tex(c, false);
+}
