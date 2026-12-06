@@ -6,7 +6,7 @@ import type { VehicleSpec } from '../types';
 const tireF = {
   radius: 0.33, width: 0.245, inertia: 1.25, mu: 1.12, loadSens: 0.15, nominalLoad: 4000,
   peakSlip: 0.10, peakAngle: 8, shapeX: 1.5, shapeY: 1.45, curvature: 0.2, relaxX: 0.12, relaxY: 0.5,
-  rollRes: 0.012, optPressure: 230, pressureSens: 0.55, camberSens: 14, optCamber: -0.8,
+  rollRes: 0.012, optPressure: 230, pressureSens: 0.55, camberSens: 20, optCamber: -1.2,
 };
 
 export const dragAwdSedan: VehicleSpec = {

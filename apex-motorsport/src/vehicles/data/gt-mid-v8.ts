@@ -6,7 +6,7 @@ import type { VehicleSpec } from '../types';
 const tireF = {
   radius: 0.338, width: 0.245, inertia: 1.3, mu: 1.24, loadSens: 0.16, nominalLoad: 3500,
   peakSlip: 0.10, peakAngle: 7.5, shapeX: 1.5, shapeY: 1.45, curvature: 0.2, relaxX: 0.12, relaxY: 0.45,
-  rollRes: 0.012, optPressure: 200, pressureSens: 0.6, camberSens: 16, optCamber: -1.0,
+  rollRes: 0.012, optPressure: 200, pressureSens: 0.6, camberSens: 30, optCamber: -2.4,
 };
 
 export const gtMidV8: VehicleSpec = {

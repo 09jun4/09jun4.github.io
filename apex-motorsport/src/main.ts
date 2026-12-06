@@ -5,12 +5,11 @@ import { buildTestTrack } from './tracks/TestTrack';
 import { Game } from './core/Game';
 import { Input } from './core/Input';
 import { EngineAudio } from './audio/EngineAudio';
-import { Store, type Settings } from './save/Save';
+import { Store, tuned, type Settings, type Tuned } from './save/Save';
 import { Cloud } from './save/Cloud';
 import { Menu } from './ui/Menu';
 import { TouchControls } from './ui/Touch';
-import { vehicleById } from './vehicles';
-import { defaultSetup } from './vehicles/types';
+import { Garage } from './ui/Garage';
 
 const app = document.getElementById('app')!;
 const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -25,7 +24,9 @@ async function boot() {
   const input = new Input(window);
   const audio = new EngineAudio();
   const menu = new Menu(app, store, cloud);
+  const garage = new Garage(app, store);
   let game: Game | null = null;
+  let car: Tuned | null = null; // what is being driven
   const touch = new TouchControls(app, input, {
     shiftUp: () => { if (game) game.car.input.shiftUp = true; },
     shiftDown: () => { if (game) game.car.input.shiftDown = true; },
@@ -37,8 +38,13 @@ async function boot() {
     return t === 'on' || (t === 'auto' && matchMedia('(pointer: coarse)').matches);
   };
   touch.show(false);
-  store.onChange = () => menu.render();
-  cloud.onChange = () => menu.render();
+  store.onChange = () => menu.refreshAccount();
+  cloud.onChange = () => { if (!garage.root.hidden) return; if (game) menu.refreshAccount(); else menu.render(); };
+  menu.live = () => car;
+  menu.onSetup = () => game?.car.applySetup(car!.setup);
+  menu.onGarage = () => { menu.root.hidden = true; garage.open(); };
+  garage.onBack = () => { menu.root.hidden = false; menu.render(); };
+  garage.onStart = () => menu.onStart();
 
   const applySettings = (s: Settings) => {
     input.steeringAssist = s.steeringAssist;
@@ -65,8 +71,8 @@ async function boot() {
   menu.onStart = () => {
     audio.start();
     const s = store.data.settings;
-    const spec = vehicleById(store.data.carId);
-    const setup = store.data.setups[spec.id] ?? defaultSetup(spec);
+    car = tuned(store.data, store.data.carId);
+    const { spec, setup } = car;
     if (renderer.quality !== s.quality) renderer = new Renderer(canvas, s.quality);
     game = new Game(R, renderer, track, spec, setup, { abs: s.abs, tcs: s.tcs, esc: s.esc, autoShift: s.autoShift, autoClutch: s.autoClutch }, s.hz, input, app, audio, s.camera);
     input.steeringAssist = s.steeringAssist;
@@ -89,6 +95,7 @@ async function boot() {
     game.tests.maxLat && game.onTest?.('maxLat', game.tests.maxLat);
     game.dispose();
     game = null;
+    car = null;
     menu.pause.hidden = true;
     menu.root.hidden = false;
     touch.show(false);

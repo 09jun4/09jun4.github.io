@@ -130,7 +130,7 @@ export class VehicleView {
       t.position.set(side * b.width * 0.33, b.height * 0.56, -b.length / 2 - 0.01);
       this.body.add(h, t);
     }
-    if (b.style.startsWith('gt') || s.aero.wingAngle > 0) {
+    if (s.aero.wingRange[1] > 0) {
       const wing = new THREE.Group();
       const blade = new THREE.Mesh(new THREE.BoxGeometry(b.width * 0.9, 0.025, 0.28), dark);
       wing.add(blade);

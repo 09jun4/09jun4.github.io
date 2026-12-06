@@ -1,26 +1,13 @@
 // Main menu (car select, driving aids, settings, account) and pause menu.
 import type { Cloud } from '../save/Cloud';
 import { inAppBrowser } from '../save/Cloud';
-import type { Settings, Store } from '../save/Save';
+import { tuned, type Settings, type Store, type Tuned } from '../save/Save';
 import { VEHICLES } from '../vehicles';
-import type { VehicleSpec } from '../vehicles/types';
+import { dyno } from '../tuning/Tuning';
+import { bindSetup, setupHtml } from './Garage';
 import { CAMERA_LABEL, CAMERA_MODES } from '../render/CameraRig';
 
 const CAT = { gt: 'GT', drag: 'DRAG', street: 'STREET' } as const;
-
-/** Peak power (PS) and torque incl. full boost, from the curve. */
-export function peakPower(s: VehicleSpec) {
-  const e = s.engine;
-  let pw = 0, tq = 0;
-  for (const [rpm, nm] of e.torqueCurve) {
-    let t = nm;
-    if (e.turbo && rpm >= e.turbo.fullRpm) t *= 1 + e.turbo.maxBoost * e.turbo.boostGain;
-    else if (e.turbo && rpm > e.turbo.minRpm) t *= 1 + e.turbo.maxBoost * e.turbo.boostGain * ((rpm - e.turbo.minRpm) / (e.turbo.fullRpm - e.turbo.minRpm));
-    tq = Math.max(tq, t);
-    pw = Math.max(pw, (t * rpm * 2 * Math.PI) / 60 / 735.5);
-  }
-  return { ps: Math.round(pw), nm: Math.round(tq) };
-}
 
 const fmt = (t?: number) => (t ? `${Math.floor(t / 60)}:${(t % 60).toFixed(3).padStart(6, '0')}` : '—');
 
@@ -32,6 +19,10 @@ export class Menu {
   onReset: () => void = () => {};
   onExit: () => void = () => {};
   onSettings: (s: Settings) => void = () => {};
+  onGarage: () => void = () => {};
+  /** The car being driven (pause menu live setup) and how to apply a change to it. */
+  live: () => Tuned | null = () => null;
+  onSetup: () => void = () => {};
 
   constructor(parent: HTMLElement, private store: Store, private cloud: Cloud) {
     this.root.className = 'menu';
@@ -43,6 +34,7 @@ export class Menu {
     this.root.addEventListener('change', (e) => this.change(e));
     this.pause.addEventListener('click', (e) => this.click(e));
     this.pause.addEventListener('change', (e) => this.change(e));
+    bindSetup(this.pause, () => this.live(), () => { this.store.save(); this.onSetup(); });
   }
 
   private aids(s: Settings) {
@@ -79,35 +71,43 @@ export class Menu {
     return `<div class="acct"><span class="dim">${status}</span><button data-act="login" class="ghost">Google 로그인</button></div>${warn}${err}`;
   }
 
+  /** Status-only refresh (keeps sliders being dragged intact). */
+  refreshAccount() {
+    const el = this.root.querySelector('.acct-wrap');
+    if (el) el.innerHTML = this.account();
+  }
+
   render() {
-    const d = this.store.data, s = d.settings;
-    const cards = VEHICLES.map((v) => {
-      const p = peakPower(v), r = d.records[v.id] ?? {};
+    const d = this.store.data, s = d.settings, live = this.live();
+    const cards = VEHICLES.map((base) => {
+      const v = tuned(d, base.id).spec, p = dyno(v), r = d.records[v.id] ?? {};
+      const mod = Object.keys(d.parts[v.id] ?? {}).length;
       const sel = v.id === d.carId;
       return `<button class="car ${sel ? 'sel' : ''}" data-car="${v.id}" aria-pressed="${sel}">
-        <div class="car-top"><span class="cat">${CAT[v.category]}</span><span class="dim">${v.maker}</span></div>
+        <div class="car-top"><span class="cat">${CAT[v.category]}</span>${mod ? `<span class="tuned">튜닝 ${mod}</span>` : ''}<span class="dim">${v.maker}</span></div>
         <div class="car-name">${v.name}</div>
-        <div class="car-spec">${v.engine.label} · ${v.drive.layout} · ${v.mass} kg · ${Math.round(v.frontWeight * 100)}:${Math.round(100 - v.frontWeight * 100)}</div>
+        <div class="car-spec">${v.engine.label} · ${v.drive.layout} · ${Math.round(v.mass)} kg · ${Math.round(v.frontWeight * 100)}:${Math.round(100 - v.frontWeight * 100)}</div>
         <div class="car-nums"><div><b>${p.ps}</b><small>PS</small></div><div><b>${p.nm}</b><small>Nm</small></div><div><b>${(v.mass / p.ps).toFixed(2)}</b><small>kg/PS</small></div></div>
         <p class="car-blurb">${v.blurb}</p>
         <div class="car-rec"><span>랩 ${fmt(r.lap)}</span><span>0→100 ${r.t100 ? r.t100.toFixed(2) + 's' : '—'}</span><span>100→0 ${r.b100 ? r.b100.toFixed(1) + 'm' : '—'}</span></div>
       </button>`;
     }).join('');
     this.root.innerHTML = `
-      <header class="m-head"><div class="logo">APEX<span>MOTORSPORT</span></div>${this.account()}</header>
-      <section><h2>차량 <small>Phase 2 · 15대 중 3대</small></h2><div class="cars">${cards}</div></section>
+      <header class="m-head"><div class="logo">APEX<span>MOTORSPORT</span></div><div class="acct-wrap">${this.account()}</div></header>
+      <section><h2>차량 <small>Phase 3 · 15대 중 3대</small></h2><div class="cars">${cards}</div></section>
       <section class="row2">
         <div><h2>운전 보조</h2>${this.aids(s)}</div>
         <div><h2>설정</h2>${this.settings(s)}
           <div class="track-card"><b>APEX Proving Ground</b><span>테스트 시설 · 핸들링 서킷 2.9 km + 다이내믹 패드(스키드패드 · 슬라럼 · 제동 박스)</span></div>
-          <button class="primary" data-act="start">주행 시작</button>
+          <div class="go-row"><button class="garage-btn" data-act="garage">차고 · 튜닝</button><button class="primary" data-act="start">주행 시작</button></div>
         </div>
       </section>
       <footer class="m-foot">W/S 가속·브레이크 · A/D 조향 · Space 핸드브레이크 · Shift/Ctrl 변속 · C 카메라 · R 리셋 · T 텔레메트리 · Esc 일시정지
         · <a href="/feedback/?work=/apex-motorsport/">의견 남기기</a> · <a href="/">작품 목록</a></footer>`;
     this.pause.innerHTML = `<div class="p-box"><h2>일시정지</h2>
       <div class="p-btns"><button class="primary" data-act="resume">계속</button><button data-act="reset">차 리셋 (R)</button><button data-act="exit">메뉴로</button></div>
-      <h3>운전 보조 (즉시 적용)</h3>${this.aids(s)}${this.settings(s)}</div>`;
+      <h3>운전 보조 (즉시 적용)</h3>${this.aids(s)}${this.settings(s)}
+      ${live ? `<details class="p-setup"><summary>차량 세팅 (즉시 적용)</summary><div class="setup">${setupHtml(live)}</div></details>` : ''}</div>`;
   }
 
   private click(e: Event) {
@@ -121,6 +121,7 @@ export class Menu {
     }
     const act = t.closest<HTMLElement>('[data-act]')?.dataset.act;
     if (act === 'start') this.onStart();
+    else if (act === 'garage') this.onGarage();
     else if (act === 'resume') this.onResume();
     else if (act === 'reset') this.onReset();
     else if (act === 'exit') this.onExit();

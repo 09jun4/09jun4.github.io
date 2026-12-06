@@ -1,7 +1,9 @@
 // Save data: browser storage for guests, Firestore for signed-in players.
 // First sign-in moves the guest progress into the account and empties the
 // guest slot; signing out returns to a (fresh) guest state.
-import type { Setup } from '../vehicles/types';
+import type { Setup, VehicleSpec } from '../vehicles/types';
+import { VEHICLES, vehicleById } from '../vehicles';
+import { applyParts, clampSetup, PART_IDS, type Parts } from '../tuning/Tuning';
 import type { CameraMode } from '../render/CameraRig';
 
 export interface Settings {
@@ -25,6 +27,7 @@ export interface SaveData {
   carId: string;
   settings: Settings;
   setups: Record<string, Setup>;
+  parts: Record<string, Parts>;
   records: Record<string, CarRecord>;
   updatedAt: number;
 }
@@ -40,6 +43,7 @@ export const defaultSave = (): SaveData => ({
     hz: 120, quality: mobile ? 'low' : 'high', volume: 0.7, camera: 'chase', touch: 'auto',
   },
   setups: {},
+  parts: {},
   records: {},
   updatedAt: 0,
 });
@@ -59,7 +63,15 @@ export function sanitize(raw: unknown): SaveData {
     if (['chase', 'cockpit', 'hood', 'bumper'].includes(s.camera as string)) d.settings.camera = s.camera!;
     if (['auto', 'on', 'off'].includes(s.touch as string)) d.settings.touch = s.touch!;
   }
-  if (r.setups && typeof r.setups === 'object') d.setups = r.setups as Record<string, Setup>; // ponytail: shape-checked when the tuning UI lands (Phase 3)
+  // parts and setups only for known cars; setups clamped to what the fitted parts allow
+  const obj = (o: unknown) => (o && typeof o === 'object' ? (o as Record<string, unknown>) : {});
+  for (const v of VEHICLES) {
+    const pr = obj(obj(r.parts)[v.id]), parts: Parts = {};
+    for (const k of PART_IDS) if (Number.isInteger(pr[k]) && (pr[k] as number) >= 1 && (pr[k] as number) <= 4) parts[k] = pr[k] as number;
+    if (Object.keys(parts).length) d.parts[v.id] = parts;
+    const st = obj(r.setups)[v.id];
+    if (st && typeof st === 'object') d.setups[v.id] = clampSetup(applyParts(v, parts), parts, st);
+  }
   if (r.records && typeof r.records === 'object') {
     for (const [id, rec] of Object.entries(r.records)) {
       if (!rec || typeof rec !== 'object') continue;
@@ -139,7 +151,14 @@ export class Store {
     if (!remote) this.data = guest; // first sign-in: the guest progress becomes the account's
     else {
       this.data = remote;
-      if (hasGuest) this.data.records = mergeRecords(remote.records, guest.records);
+      if (hasGuest) {
+        this.data.records = mergeRecords(remote.records, guest.records);
+        // a car tuned only as a guest keeps its tune
+        for (const id of new Set([...Object.keys(guest.setups), ...Object.keys(guest.parts)])) if (!remote.setups[id] && !remote.parts[id]) {
+          if (guest.setups[id]) this.data.setups[id] = guest.setups[id];
+          if (guest.parts[id]) this.data.parts[id] = guest.parts[id];
+        }
+      }
     }
     if (hasGuest) try { localStorage.removeItem(GUEST_KEY); } catch { /* ignore */ }
     this.status = 'synced';
@@ -155,4 +174,17 @@ export class Store {
     this.status = 'guest';
     this.onChange();
   }
+}
+
+export interface Tuned { base: VehicleSpec; parts: Parts; spec: VehicleSpec; setup: Setup }
+
+/** The car as the player has built and set it up. The returned setup object is the stored one. */
+export function tuned(d: SaveData, id: string): Tuned {
+  const base = vehicleById(id);
+  const parts = (d.parts[id] ??= {});
+  const spec = applyParts(base, parts);
+  const clamped = clampSetup(spec, parts, d.setups[id]);
+  // keep the stored object's identity: a running session holds a reference to it
+  const setup = d.setups[id] ? Object.assign(d.setups[id], clamped) : (d.setups[id] = clamped);
+  return { base, parts, spec, setup };
 }

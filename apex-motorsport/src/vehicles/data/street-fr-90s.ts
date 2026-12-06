@@ -5,7 +5,7 @@ import type { VehicleSpec } from '../types';
 const tireF = {
   radius: 0.317, width: 0.215, inertia: 1.0, mu: 1.04, loadSens: 0.14, nominalLoad: 3000,
   peakSlip: 0.11, peakAngle: 8.5, shapeX: 1.5, shapeY: 1.42, curvature: 0.15, relaxX: 0.13, relaxY: 0.5,
-  rollRes: 0.013, optPressure: 220, pressureSens: 0.55, camberSens: 14, optCamber: -0.8,
+  rollRes: 0.013, optPressure: 220, pressureSens: 0.55, camberSens: 22, optCamber: -1.4,
 };
 
 export const streetFr90s: VehicleSpec = {
@@ -43,7 +43,7 @@ export const streetFr90s: VehicleSpec = {
     camber: -0.8, toe: 0.1, rollCenter: 0.1, camberComp: 0.5, brakeTorque: 1200,
   },
   aero: {
-    cdA: 0.66, clAFront: -0.06, clARear: -0.02, wingAngle: 0, wingRange: [0, 10], wingClPerDeg: 0.02, wingCdPerDeg: 0.005,
+    cdA: 0.66, clAFront: -0.06, clARear: -0.02, wingAngle: 0, wingRange: [0, 0], wingClPerDeg: 0.02, wingCdPerDeg: 0.005,
     refRideHeight: 0.14, rideSens: 0.5,
   },
   steering: { ratio: 15, wheelLock: 540, maxAngle: 38, ackermann: 0.4, caster: 6 },
