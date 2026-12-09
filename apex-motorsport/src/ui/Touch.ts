@@ -40,38 +40,52 @@ export class TouchControls {
     for (const ev of ['touchstart', 'touchmove'] as const) this.root.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     this.root.addEventListener('contextmenu', (e) => e.preventDefault());
     const q = <T extends HTMLElement>(s: string) => this.root.querySelector(s) as T;
-    const tap = (s: string, fn: () => void) => q(s).addEventListener('pointerdown', (e) => { e.preventDefault(); fn(); });
-    tap('.t-up', actions.shiftUp);
-    tap('.t-dn', actions.shiftDown);
-    tap('.t-cam', actions.camera);
-    tap('.t-pause', actions.pause);
-    tap('.t-center', () => { this.gyroZero = null; });
-    const hold = (el: HTMLElement, on: () => void, off: () => void) => {
-      el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); el.classList.add('on'); on(); });
-      for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => { el.classList.remove('on'); off(); });
+    // Fingers use touch events: they follow the finger from where it landed with no pointer
+    // capture (some phone browsers refuse capture or cancel the pointer, and the pedal went dead).
+    // A mouse uses pointer events.
+    const press = (el: HTMLElement, down: (x: number, y: number) => void, up: () => void = () => {}, move?: (x: number, y: number) => void) => {
+      let id: number | null = null;
+      const mine = (l: TouchList) => [...l].find((t) => t.identifier === id);
+      el.addEventListener('touchstart', (e) => {
+        if (id !== null && mine(e.touches)) return; // already held by another finger
+        const t = e.changedTouches[0];
+        id = t.identifier; el.classList.add('on'); down(t.clientX, t.clientY);
+      }, { passive: false });
+      el.addEventListener('touchmove', (e) => { const t = mine(e.changedTouches); if (t) move?.(t.clientX, t.clientY); }, { passive: false });
+      for (const ev of ['touchend', 'touchcancel'] as const) el.addEventListener(ev, (e) => {
+        if (!mine(e.changedTouches)) return;
+        id = null; el.classList.remove('on'); up();
+      });
+      el.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'touch') return;
+        e.preventDefault(); el.classList.add('on'); down(e.clientX, e.clientY);
+        const mv = (ev: PointerEvent) => move?.(ev.clientX, ev.clientY);
+        const end = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', end); el.classList.remove('on'); up(); };
+        addEventListener('pointermove', mv); addEventListener('pointerup', end);
+      });
     };
-    hold(q('.t-hb'), () => { input.touch.handbrake = true; }, () => { input.touch.handbrake = false; });
+    press(q('.t-up'), actions.shiftUp);
+    press(q('.t-dn'), actions.shiftDown);
+    press(q('.t-cam'), actions.camera);
+    press(q('.t-pause'), actions.pause);
+    press(q('.t-center'), () => { this.gyroZero = null; });
+    press(q('.t-hb'), () => { input.touch.handbrake = true; }, () => { input.touch.handbrake = false; });
 
-    // steering: slider pad
+    // steering: slider pad (drag sideways from where the finger lands)
     const pad = q('.t-steer'), knob = q('.t-knob');
-    let sid = -1, x0 = 0;
-    pad.addEventListener('pointerdown', (e) => { e.preventDefault(); sid = e.pointerId; x0 = e.clientX; pad.setPointerCapture(sid); input.touch.steer = 0; });
-    pad.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== sid) return;
+    let x0 = 0;
+    press(pad, (x) => { x0 = x; input.touch.steer = 0; }, () => { input.touch.steer = null; knob.style.transform = ''; }, (x) => {
       const range = Math.min(140, pad.clientWidth * 0.4);
-      const v = Math.max(-1, Math.min(1, (e.clientX - x0) / range));
+      const v = Math.max(-1, Math.min(1, (x - x0) / range));
       input.touch.steer = -v; // drag right = steer right (negative)
       knob.style.transform = `translateX(${v * range}px)`;
     });
-    const endSteer = (e: PointerEvent) => { if (e.pointerId !== sid) return; sid = -1; input.touch.steer = null; knob.style.transform = ''; };
-    pad.addEventListener('pointerup', endSteer);
-    pad.addEventListener('pointercancel', endSteer);
 
     // steering: buttons (a key each: Input ramps them like A/D)
     const held = new Set<number>();
     for (const b of this.root.querySelectorAll<HTMLElement>('.t-arrow')) {
       const k = Number(b.dataset.k);
-      hold(b, () => { held.add(k); input.touch.steerKey = k; }, () => { held.delete(k); input.touch.steerKey = held.size ? [...held][0] : 0; });
+      press(b, () => { held.add(k); input.touch.steerKey = k; }, () => { held.delete(k); input.touch.steerKey = held.size ? [...held][0] : 0; });
     }
 
     // steering: gyro (gravity in the screen plane; the angle at the start is the centre, so it
@@ -92,33 +106,25 @@ export class TouchControls {
 
     // gas: rises while held
     const gas = q('.t-gas'), gasFill = gas.querySelector('.t-fill') as HTMLElement;
-    let gid = -1, g0 = 0;
+    let gasOn = false, g0 = 0;
     const ramp = () => {
-      if (gid < 0) return;
+      if (!gasOn) return;
       const v = Math.min(1, GAS_MIN + ((performance.now() - g0) / 1000 / GAS_RAMP) * (1 - GAS_MIN));
       input.touch.throttle = v;
       gasFill.style.height = `${v * 100}%`;
       requestAnimationFrame(ramp);
     };
-    gas.addEventListener('pointerdown', (e) => { e.preventDefault(); gid = e.pointerId; gas.setPointerCapture(gid); g0 = performance.now(); ramp(); });
-    const gasEnd = (e: PointerEvent) => { if (e.pointerId !== gid) return; gid = -1; input.touch.throttle = 0; gasFill.style.height = '0'; };
-    gas.addEventListener('pointerup', gasEnd);
-    gas.addEventListener('pointercancel', gasEnd);
+    press(gas, () => { gasOn = true; g0 = performance.now(); ramp(); }, () => { gasOn = false; input.touch.throttle = 0; gasFill.style.height = '0'; });
 
-    // brake: position on the pedal
+    // brake: how far up the finger is on the pedal
     const p = q('.t-brake'), fill = p.querySelector('.t-fill') as HTMLElement;
-    let pid = -1;
-    const set = (e: PointerEvent) => {
+    const set = (_x: number, y: number) => {
       const r = p.getBoundingClientRect();
-      const v = Math.max(0.15, Math.min(1, 1 - (e.clientY - r.top) / r.height + 0.25));
+      const v = Math.max(0.15, Math.min(1, 1 - (y - r.top) / r.height + 0.25));
       input.touch.brake = v;
       fill.style.height = `${v * 100}%`;
     };
-    p.addEventListener('pointerdown', (e) => { e.preventDefault(); pid = e.pointerId; p.setPointerCapture(pid); set(e); });
-    p.addEventListener('pointermove', (e) => { if (e.pointerId === pid) set(e); });
-    const end = (e: PointerEvent) => { if (e.pointerId !== pid) return; pid = -1; input.touch.brake = 0; fill.style.height = '0'; };
-    p.addEventListener('pointerup', end);
-    p.addEventListener('pointercancel', end);
+    press(p, set, () => { input.touch.brake = 0; fill.style.height = '0'; }, set);
   }
 
   /** Steering mode and gyro sensitivity (degrees of tilt for full lock). */

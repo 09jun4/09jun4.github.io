@@ -113,7 +113,7 @@ export class DragRace extends Race {
       const r = p.getBoundingClientRect();
       touch.clutch = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height + 0.1));
     };
-    p.addEventListener('pointerdown', (e) => { e.preventDefault(); pid = e.pointerId; p.setPointerCapture(pid); set(e); });
+    p.addEventListener('pointerdown', (e) => { e.preventDefault(); pid = e.pointerId; try { p.setPointerCapture(pid); } catch { /* some phone browsers refuse capture */ } set(e); });
     p.addEventListener('pointermove', (e) => { if (e.pointerId === pid) set(e); });
     const end = (e: PointerEvent) => { if (e.pointerId === pid) { pid = -1; touch.clutch = 0; } };
     p.addEventListener('pointerup', end);

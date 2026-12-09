@@ -36,7 +36,7 @@ export class HShifter {
     this.knob.className = 'hs-knob';
     this.root.append(this.knob);
     parent.append(this.root);
-    this.root.addEventListener('pointerdown', (e) => { e.preventDefault(); this.drag = e.pointerId; this.root.setPointerCapture(e.pointerId); this.move(e); });
+    this.root.addEventListener('pointerdown', (e) => { e.preventDefault(); this.drag = e.pointerId; try { this.root.setPointerCapture(e.pointerId); } catch { /* some phone browsers refuse capture */ } this.move(e); });
     this.root.addEventListener('pointermove', (e) => { if (e.pointerId === this.drag) this.move(e); });
     const end = (e: PointerEvent) => {
       if (e.pointerId !== this.drag) return;

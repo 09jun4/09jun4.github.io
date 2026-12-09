@@ -44,7 +44,7 @@ export class Preview {
     const floor = new THREE.Mesh(new THREE.CircleGeometry(6, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2a2f38, roughness: 0.85 }));
     floor.receiveShadow = true;
     this.scene.add(floor);
-    this.canvas.addEventListener('pointerdown', (e) => { this.drag = e.clientX; this.canvas.setPointerCapture(e.pointerId); });
+    this.canvas.addEventListener('pointerdown', (e) => { this.drag = e.clientX; try { this.canvas.setPointerCapture(e.pointerId); } catch { /* some phone browsers refuse capture */ } });
     this.canvas.addEventListener('pointermove', (e) => { if (this.drag === null) return; this.yaw -= (e.clientX - this.drag) * 0.01; this.drag = e.clientX; });
     this.canvas.addEventListener('pointerup', () => { this.drag = null; });
   }
