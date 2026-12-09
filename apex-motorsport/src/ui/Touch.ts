@@ -4,6 +4,7 @@
 // Steering (setting): slider (drag sideways from where the finger lands), buttons (◀ ▶, ramped
 // like keys) or gyro (tilt the phone like a wheel; the angle when the race starts is centre).
 import type { Input } from '../core/Input';
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 export type SteerMode = 'slider' | 'buttons' | 'gyro';
 const GAS_RAMP = 0.4; // s from touch to full throttle
@@ -14,6 +15,7 @@ export class TouchControls {
   private gyroSens = 30; // degrees of tilt for full lock
   private gyroZero: number | null = null;
   private gyroOn = false;
+  private rot = 0; // degrees the 3D view is turned back by (gyro: keeps the horizon level)
 
   constructor(parent: HTMLElement, private input: Input, actions: { shiftUp: () => void; shiftDown: () => void; camera: () => void; pause: () => void }) {
     this.root.className = 'touch';
@@ -102,6 +104,11 @@ export class TouchControls {
       const v = Math.max(-1, Math.min(1, d / this.gyroSens));
       input.touch.steer = v; // tilt clockwise (right) = negative = steer right
       tilt.style.transform = `translateX(${-v * 60}px)`;
+      // 3D view turned back by the tilt (smoothed), zoomed so the corners stay covered.
+      // A clockwise tilt gives d < 0, and CSS rotate(d) then turns the picture anticlockwise.
+      this.rot += (clamp(d, -60, 60) - this.rot) * 0.2;
+      const r = (this.rot * Math.PI) / 180, c = Math.abs(Math.cos(r)), sn = Math.abs(Math.sin(r)), W = innerWidth, H = innerHeight;
+      this.level(`rotate(${this.rot.toFixed(2)}deg) scale(${Math.max(c + (H / W) * sn, (W / H) * sn + c).toFixed(4)})`);
     });
 
     // gas: rises while held
@@ -127,11 +134,17 @@ export class TouchControls {
     press(p, set, () => { input.touch.brake = 0; fill.style.height = '0'; }, set);
   }
 
+  private level(t: string) {
+    const v = document.getElementById('view');
+    if (v) v.style.transform = t;
+  }
+
   /** Steering mode and gyro sensitivity (degrees of tilt for full lock). */
   setSteer(mode: SteerMode, sens: number) {
     this.gyroSens = sens;
     this.gyroOn = mode === 'gyro';
     this.gyroZero = null;
+    if (!this.gyroOn) { this.rot = 0; this.level(''); }
     this.root.dataset.steer = mode;
     this.input.touch.steer = null;
     this.input.touch.steerKey = 0;
@@ -140,7 +153,7 @@ export class TouchControls {
   show(on: boolean) {
     this.root.hidden = !on;
     if (on) this.gyroZero = null; // re-centre at the start of every drive
-    else { this.input.touch.steer = null; this.input.touch.steerKey = 0; }
+    else { this.input.touch.steer = null; this.input.touch.steerKey = 0; this.rot = 0; this.level(''); }
   }
 }
 
