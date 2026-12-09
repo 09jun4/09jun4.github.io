@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { VehiclePhysics } from '../physics/VehiclePhysics';
 import type { BodySpec, VehicleSpec } from '../vehicles/types';
+import { loftBody } from './BodyLoft';
 
 const PROFILES: Record<BodySpec['style'], { body: number[][]; glass: number[][] }> = {
   // [z (0 = rear, 1 = front), y] normalized by length / height
@@ -123,15 +124,15 @@ export class VehicleView {
 
     const paint = new THREE.MeshPhysicalMaterial({ color: b.color, metalness: 0.5, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08 });
     const prof = PROFILES[b.style];
-    const shell = new THREE.Mesh(extrudeProfile(prof.body, b.length, b.height, b.width, 0.12), paint);
+    const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x0b0f14, metalness: 0.2, roughness: 0.05, clearcoat: 1 });
+    const loft = loftBody(s, prof);
+    const shell = new THREE.Mesh(loft.geometry, [paint, glassMat]);
     shell.castShadow = shell.receiveShadow = true;
-    const glass = new THREE.Mesh(extrudeProfile(prof.glass, b.length, b.height, b.width * 0.86, 0.06), new THREE.MeshPhysicalMaterial({ color: 0x0b0f14, metalness: 0.2, roughness: 0.05, clearcoat: 1 }));
-    glass.position.y = 0.012;
     const dark = new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.7 });
-    const under = new THREE.Mesh(new THREE.BoxGeometry(b.width * 0.94, 0.06, b.length * 0.92), dark);
+    const under = new THREE.Mesh(new THREE.BoxGeometry(b.width * 0.8, 0.05, b.length * 0.78), dark);
     under.position.y = 0.16;
-    this.body.add(shell, glass, under);
-    this.outer = [shell, glass];
+    this.body.add(shell, under);
+    this.outer = [shell];
     // Cockpit view hides the shell (the eye sits inside it) and shows the bonnet ahead of the windscreen instead.
     const zw = Math.max(...prof.glass.map((p) => p[0]));
     const front = prof.body.filter((p) => p[0] >= zw);
@@ -142,14 +143,31 @@ export class VehicleView {
     // lights
     const head = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4e0, emissiveIntensity: 1.2 });
     this.brakeLights = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff1010, emissiveIntensity: 0.4 });
-    const fz = prof.body.reduce((m, [z, y]) => (z > 0.95 ? Math.max(m, y) : m), 0);
+    // lamps sit where the plan-view width reaches them, so they hug the rounded nose / tail
+    const find = (from: number, dir: number, x: number) => { let u = from; while (u > 0 && u < 1 && loft.at(u).hw < x) u += dir * 0.002; return loft.at(u); };
+    const hl = find(0.999, -1, b.width * 0.36), tl = find(0.001, 1, b.width * 0.36); // lamp centre ~0.31 W, outer edge ~0.38 W
+    const trim = new THREE.MeshStandardMaterial({ color: 0x0d0d0f, roughness: 0.5, metalness: 0.3 });
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xd0d4da, metalness: 1, roughness: 0.18 });
     for (const side of [-1, 1]) {
-      const h = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.07, 0.04), head);
-      h.position.set(side * b.width * 0.33, b.height * Math.min(0.5, fz) * 0.95, b.length / 2 + 0.01);
-      const t = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.07, 0.04), this.brakeLights);
-      t.position.set(side * b.width * 0.33, b.height * 0.56, -b.length / 2 - 0.01);
-      this.body.add(h, t);
+      const h = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.22, 4, 12).rotateZ(Math.PI / 2), head);
+      h.position.set(side * b.width * 0.31, hl.top - 0.07, hl.z + 0.01);
+      const t = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.26, 4, 12).rotateZ(Math.PI / 2), this.brakeLights);
+      t.position.set(side * b.width * 0.31, tl.top - 0.08, tl.z - 0.01);
+      // mirror at the base of the A-pillar
+      const zw = Math.max(...prof.glass.map((p) => p[0])) - 0.04, mw = loft.at(zw);
+      const mirror = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10).scale(0.06, 0.045, 0.075), paint);
+      mirror.position.set(side * (mw.hw * 0.9 + 0.05), mw.belt + 0.04, mw.z);
+      const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 0.04), trim);
+      stalk.position.set(side * (mw.hw * 0.9 + 0.01), mw.belt + 0.03, mw.z);
+      // exhaust tip
+      const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.12, 16, 1, true).rotateX(Math.PI / 2), chrome);
+      ex.position.set(side * b.width * 0.24, 0.26, -b.length / 2 + 0.04);
+      this.body.add(h, t, mirror, stalk, ex);
     }
+    // grille in the nose
+    const gr = new THREE.Mesh(new THREE.BoxGeometry(b.width * 0.42, 0.12, 0.05), trim);
+    gr.position.set(0, Math.max(0.24, hl.top - 0.22), b.length / 2 - 0.06);
+    this.body.add(gr);
     if (s.aero.wingRange[1] > 0) {
       const wing = new THREE.Group();
       const blade = new THREE.Mesh(new THREE.BoxGeometry(b.width * 0.9, 0.025, 0.28), dark);
@@ -177,7 +195,7 @@ export class VehicleView {
       this.root.add(steer);
       this.wheels.push({ steer, spinner: w.spinner, side });
     }
-    this.shellMats = [paint, glass.material as THREE.Material];
+    this.shellMats = [paint, glassMat];
     this.buildStruts();
 
     // Minimal cockpit (seat, dash, wheel) for the cockpit camera.

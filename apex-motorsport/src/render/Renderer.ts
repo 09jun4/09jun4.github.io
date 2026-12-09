@@ -14,10 +14,16 @@ export class Renderer {
   private hemi: THREE.HemisphereLight;
   private dayEnv: THREE.Texture | null = null;
   night = false;
+  /** render scale picked from the frame time (1 = device pixels up to the quality cap) */
+  scale = 1;
+  private maxRatio: number;
+  private slow = 0;
+  private fast = 0;
 
   constructor(canvas: HTMLCanvasElement, public quality: Quality) {
     const r = new THREE.WebGLRenderer({ canvas, antialias: quality === 'high', powerPreference: 'high-performance', preserveDrawingBuffer: false });
-    r.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 2 : 1.25));
+    this.maxRatio = Math.min(devicePixelRatio, quality === 'high' ? 2 : 1.25);
+    r.setPixelRatio(this.maxRatio);
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 0.62;
     r.outputColorSpace = THREE.SRGBColorSpace;
@@ -60,7 +66,7 @@ export class Renderer {
     this.hemi = hemi;
     const sun = new THREE.DirectionalLight(0xfff1dc, 3.0);
     sun.castShadow = true;
-    const S = quality === 'high' ? 4096 : 1024;
+    const S = quality === 'high' ? (matchMedia('(pointer: coarse)').matches ? 2048 : 4096) : 1024; // phones: 4k shadow maps cost too much
     sun.shadow.mapSize.set(S, S);
     const ext = 60;
     Object.assign(sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext, near: 1, far: 600 });
@@ -101,6 +107,18 @@ export class Renderer {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** Dynamic resolution: drop the render scale after ~1.5 s under 50 fps, raise it after ~4 s over 58. */
+  adapt(dt: number) {
+    if (dt > 0.25) return; // tab switch / hitch, not load
+    if (dt > 1 / 50) { this.slow += dt; this.fast = 0; } else if (dt < 1 / 58) { this.fast += dt; this.slow = 0; }
+    const next = this.slow > 1.5 ? Math.max(0.5, this.scale - 0.1) : this.fast > 4 ? Math.min(1, this.scale + 0.1) : this.scale;
+    if (next === this.scale) return;
+    this.scale = next;
+    this.slow = this.fast = 0;
+    this.renderer.setPixelRatio(Math.max(0.6, this.maxRatio * next));
+    this.resize();
   }
 
   render() {

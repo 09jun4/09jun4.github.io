@@ -58,6 +58,7 @@ async function boot() {
     input.steeringAssist = s.steeringAssist;
     touch.setSteer(s.steerMode, s.gyroSens);
     audio.setVolume(s.volume);
+    game?.view.setXray(s.xray);
     if (!game) {
       if (s.quality !== renderer.quality) renderer = new Renderer(canvas, s.quality);
       return;
@@ -91,6 +92,7 @@ async function boot() {
     const practice = ev === 'practice';
     game = new Game(R, renderer, track, spec, setup, { abs: s.abs, tcs: s.tcs, esc: s.esc, autoShift: s.autoShift, autoClutch: s.autoClutch }, s.hz, input, app, audio, s.camera, practice ? { count: s.aiCount, level: s.aiLevel, spec: car.base } : undefined);
     game.race = createRace(ev, game, s, car.base);
+    game.view.setXray(s.xray);
     input.steeringAssist = s.steeringAssist;
     const rec = (store.data.records[spec.id] ??= {});
     game.onFinish = (r) => {
@@ -105,7 +107,7 @@ async function boot() {
         d.money += won;
         if (place <= 3) d.career[ce.id] = Math.min(prev ?? 99, place);
         store.save();
-        r.stats.push(['상금', won ? `+${cr(won)}` : '없음 (3위 안에 들어야 해요)'], ['보유 금액', cr(d.money)]);
+        r.stats.push(['상금', won ? `+${cr(won)}` : '없음 (3위 안에 들어야 해요)'], ['보유 금액', cr(store.funds)]);
         if (place <= 3 && prev && prev <= place) r.notes.push('이미 이 순위 이상을 달성한 이벤트라 상금이 절반이에요.');
       }
       setTimeout(() => { if (game?.race?.result === r) { results.show(r, best); touch.show(false); } }, 900);
@@ -139,6 +141,7 @@ async function boot() {
     menu.render();
   };
 
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('resize', () => renderer.resize());
   let last = performance.now();
   const loop = (now: number) => {

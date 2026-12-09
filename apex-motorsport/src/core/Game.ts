@@ -49,6 +49,8 @@ export class Game {
   private time = 0;
   private m4 = new THREE.Matrix4();
   readonly field: RaceField | null = null;
+  /** every car but the player's (spatial audio) */
+  readonly others: VehiclePhysics[] = [];
   readonly ai: { driver: AIDriver; car: VehiclePhysics; view: VehicleView }[] = [];
   private countdown = -1; // s to the AI start (3-2-1-GO)
   private cdShown = -1;
@@ -91,6 +93,7 @@ export class Game {
       const view = new VehicleView({ ...o.spec, body: { ...o.spec.body, color: AI_PAINT[k] } }, car);
       this.renderer.scene.add(view.root);
       this.ai.push({ driver, car, view });
+      this.others.push(car);
     }
     pw.bodies.unshift(field, ...this.ai.map((a) => a.driver)); // they read the field and set inputs before the cars step
     field.focus = this.car.pos; // far-away AI simulate with fewer substeps
@@ -103,6 +106,7 @@ export class Game {
     const view = new VehicleView({ ...spec, body: { ...spec.body, color } }, car);
     this.renderer.scene.add(view.root);
     this.views.push(view);
+    this.others.push(car);
     return car;
   }
 
@@ -171,6 +175,8 @@ export class Game {
     }
     this.hud.update(car, dt, this.lap, this.tests);
     this.audio?.update(car, dt, this.cam.mode === 'cockpit');
+    this.audio?.others(this.others, this.renderer.camera, car.vel);
+    this.renderer.adapt(dtReal);
     this.renderer.render();
   }
 

@@ -125,13 +125,13 @@ export class Menu {
     const chips = (['street', 'gt', 'drag'] as const).map((c) => `<button class="chip ${c === this.cat ? 'on' : ''}" data-cat="${c}" aria-pressed="${c === this.cat}">${CAT[c]}</button>`).join('');
     const cards = VEHICLES.filter((v) => v.category === this.cat).map((v) => {
       const p = dyno(v), price = carPrice(v), own = d.owned.includes(v.id), wait = this.buying === v.id;
-      const act = own ? '<span class="owned">보유 중</span>' : `<button class="${wait ? 'primary' : ''}" data-buy="${v.id}" ${price > d.money ? 'disabled' : ''}>${wait ? `${cr(price)} 구매 확인` : price > d.money ? `${cr(price)} · 잔액 부족` : `구매 ${cr(price)}`}</button>`;
+      const act = own ? '<span class="owned">보유 중</span>' : `<button class="${wait ? 'primary' : ''}" data-buy="${v.id}" ${price > this.store.funds ? 'disabled' : ''}>${wait ? `${cr(price)} 구매 확인` : price > this.store.funds ? `${cr(price)} · 잔액 부족` : `구매 ${cr(price)}`}</button>`;
       return `<div class="car shop">${photo(v.id)}<div class="car-top"><span class="cat">${CAT[v.category]}</span><span class="dim">${v.maker}</span></div>
         <div class="car-name">${v.name}</div><div class="car-spec">${v.engine.label} · ${v.drive.layout} · ${Math.round(v.mass)} kg</div>
         <div class="car-nums"><div><b>${p.ps}</b><small>PS</small></div><div><b>${p.nm}</b><small>Nm</small></div><div><b>${(v.mass / p.ps).toFixed(2)}</b><small>kg/PS</small></div></div>
         <p class="car-blurb">${v.blurb}</p>${act}</div>`;
     }).join('');
-    return `<div class="chips">${chips}</div><p class="dim">보유 ${cr(d.money)} · 상금은 커리어 이벤트에서 벌어요</p><div class="cars">${cards}</div>`;
+    return `<div class="chips">${chips}</div><p class="dim">보유 ${cr(this.store.funds)} · 상금은 커리어 이벤트에서 벌어요</p><div class="cars">${cards}</div>`;
   }
 
   private goRow(label: string) {
@@ -146,6 +146,7 @@ export class Menu {
       ${tog('autoShift', '자동 변속', '끄면 Shift/Ctrl(또는 E/Q)로 직접 변속')}
       ${tog('autoClutch', '자동 클러치', '끄면 Z 키가 클러치 페달')}
       ${tog('steeringAssist', '조향 보조', '키보드·터치 조향을 속도에 맞게 제한')}
+      ${tog('xray', '차체 반투명', '차고와 주행 중에 서스펜션·바퀴가 보이게')}
     </div>`;
   }
 
@@ -177,7 +178,7 @@ export class Menu {
     const el = this.root.querySelector('.acct-wrap');
     if (el) el.innerHTML = this.account();
     const m = this.root.querySelector('.money');
-    if (m) m.textContent = cr(this.store.data.money);
+    if (m) m.textContent = cr(this.store.funds);
   }
 
   render() {
@@ -187,7 +188,7 @@ export class Menu {
     const body = this.tab === 'career' ? this.career() : this.tab === 'free' ? this.free(s) : this.tab === 'shop' ? this.shop()
       : `<div class="row2"><div><h2>운전</h2>${this.aids(s)}</div><div><h2>설정</h2>${this.settings(s)}</div></div><p class="dim mt">로그인하면 돈·차고·튜닝·세팅·기록이 구글 계정에 저장돼서 다른 기기에서도 이어져요.</p>`;
     this.root.innerHTML = `
-      <header class="m-head"><div class="logo">APEX<span>MOTORSPORT</span></div><b class="money" aria-label="보유 금액">${cr(d.money)}</b><div class="acct-wrap">${this.account()}</div></header>
+      <header class="m-head"><div class="logo">APEX<span>MOTORSPORT</span></div><b class="money" aria-label="보유 금액">${cr(this.store.funds)}</b><div class="acct-wrap">${this.account()}</div></header>
       <nav class="tabs" role="tablist">${tabs}</nav>
       <section>${body}</section>
       <footer class="m-foot">W/S 가속·브레이크 · A/D 조향 · Space 핸드브레이크(드리프트 시작) · Shift/Ctrl 변속 · 1–7 H 패턴(드래그) · Z 클러치 · C 카메라 · R 리셋 · Esc 일시정지
@@ -222,7 +223,7 @@ export class Menu {
     if (buy) {
       const v = vehicleById(buy), price = carPrice(v);
       if (this.buying !== buy) { this.buying = buy; this.render(); return; }
-      if (price <= d.money && !d.owned.includes(buy)) { d.money -= price; d.owned.push(buy); d.carId = buy; this.store.save(); }
+      if (!d.owned.includes(buy) && this.store.spend(price)) { d.owned.push(buy); d.carId = buy; this.store.save(); }
       this.buying = '';
       this.render();
       return;

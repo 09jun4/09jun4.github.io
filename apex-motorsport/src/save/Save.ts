@@ -15,6 +15,7 @@ export interface Settings {
   tcs: boolean;
   esc: boolean;
   autoShift: boolean;
+  xray: boolean; // see-through body (garage and driving): shows the suspension
   autoClutch: boolean;
   steeringAssist: boolean;
   hz: 120 | 240;
@@ -59,7 +60,7 @@ export const defaultSave = (): SaveData => ({
   v: 1,
   carId: 'gt-mid-v8',
   settings: {
-    abs: true, tcs: true, esc: true, autoShift: true, autoClutch: true, steeringAssist: true,
+    abs: true, tcs: true, esc: true, autoShift: true, autoClutch: true, steeringAssist: true, xray: true,
     hz: 120, quality: mobile ? 'low' : 'high', volume: 0.7, camera: 'chase', touch: 'auto', aiCount: 3, aiLevel: 'intermediate',
     event: 'practice', circuit: 'gt-coast', laps: 2, launchControl: false, steerMode: 'slider', gyroSens: 30,
   },
@@ -81,7 +82,7 @@ export function sanitize(raw: unknown): SaveData {
   if (typeof r.carId === 'string' && r.carId.length < 40) d.carId = r.carId;
   if (r.settings && typeof r.settings === 'object') {
     const s = r.settings as Partial<Settings>;
-    for (const k of ['abs', 'tcs', 'esc', 'autoShift', 'autoClutch', 'steeringAssist'] as const) if (typeof s[k] === 'boolean') d.settings[k] = s[k]!;
+    for (const k of ['abs', 'tcs', 'esc', 'autoShift', 'autoClutch', 'steeringAssist', 'xray'] as const) if (typeof s[k] === 'boolean') d.settings[k] = s[k]!;
     if (s.hz === 120 || s.hz === 240) d.settings.hz = s.hz;
     if (s.quality === 'low' || s.quality === 'high') d.settings.quality = s.quality;
     if (typeof s.volume === 'number' && s.volume >= 0 && s.volume <= 1) d.settings.volume = s.volume;
@@ -164,6 +165,16 @@ export class Store {
   private remote: RemoteWriter | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   onChange: () => void = () => {};
+  /** the site owner's account (Cloud checks it): unlimited money */
+  admin = false;
+
+  get funds() { return this.admin ? Infinity : this.data.money; }
+  /** pay if there is enough; false when there isn't */
+  spend(n: number) {
+    if (n > this.funds) return false;
+    if (!this.admin) this.data.money -= n;
+    return true;
+  }
 
   constructor() {
     this.data = this.readGuest();

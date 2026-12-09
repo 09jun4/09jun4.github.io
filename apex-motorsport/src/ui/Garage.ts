@@ -60,7 +60,6 @@ export class Garage {
   private tab: 'parts' | 'setup' | 'dyno' = 'parts';
   private t: Tuned | null = null;
   private confirm = ''; // part grade waiting for a second click to buy: "<part>:<grade>"
-  private xray = false;
 
   constructor(parent: HTMLElement, private store: Store, private preview: Preview) {
     this.root.className = 'menu garage';
@@ -70,7 +69,7 @@ export class Garage {
     bindSetup(this.root, () => this.t, () => { this.store.save(); this.summary(); this.drawGears(); this.preview.setup(this.t!.setup); });
     this.root.addEventListener('change', (e) => {
       const x = e.target as HTMLInputElement;
-      if (x.dataset.act === 'xray') { this.xray = x.checked; this.preview.setXray(x.checked); }
+      if (x.dataset.act === 'xray') { this.store.data.settings.xray = x.checked; this.store.save(); this.preview.setXray(x.checked); }
     });
   }
 
@@ -88,19 +87,19 @@ export class Garage {
       <header class="g-head"><button class="ghost" data-act="back">← 메뉴</button>
         <div class="g-title"><small>${s.maker} · ${s.engine.label} · ${s.drive.layout}</small><b>${s.name}</b></div>
         <button class="primary g-go" data-act="start">주행 시작</button></header>
-      <div class="g-top"><div class="g-view"><label class="tog mini g-xray"><input type="checkbox" data-act="xray" ${this.xray ? 'checked' : ''}><span>투시</span><small>차체를 투명하게 — 서스펜션 보기</small></label></div><div class="g-sum"></div></div>
+      <div class="g-top"><div class="g-view"><label class="tog mini g-xray"><input type="checkbox" data-act="xray" ${this.store.data.settings.xray ? 'checked' : ''}><span>투시</span><small>차체를 투명하게 — 서스펜션 보기</small></label></div><div class="g-sum"></div></div>
       <nav class="tabs" role="tablist">${tabs}</nav>
       <div class="g-body">${this.body(t)}</div>`;
     this.root.querySelector('.g-view')!.prepend(this.preview.canvas);
     this.preview.show(t.spec, t.setup);
-    this.preview.setXray(this.xray);
+    this.preview.setXray(this.store.data.settings.xray);
     this.summary();
     if (this.tab === 'dyno') this.drawDyno();
   }
 
   private body(t: Tuned) {
     if (this.tab === 'parts') {
-      const own = this.store.data.bought[t.base.id] ?? {}, money = this.store.data.money;
+      const own = this.store.data.bought[t.base.id] ?? {}, money = this.store.funds;
       return `<p class="g-note">부품은 다음 주행부터 적용돼요. 등급을 올리면 차의 물리 수치가 실제로 바뀌어요. 산 등급까지는 자유롭게 바꿔 끼울 수 있어요 (가격 버튼을 한 번 더 누르면 구매). 보유 <b>${cr(money)}</b></p><div class="parts">${PART_IDS.map((id) => {
         const info = PART_INFO[id], cur = t.parts[id] ?? 0, has = own[id] ?? 0;
         const btn = (g: string, i: number) => {
@@ -154,8 +153,7 @@ export class Garage {
     if (g > has) {
       // not bought yet: the first click asks, the second pays (money is checked again here)
       const price = partPrice(this.t!.base, id, g);
-      if (this.confirm !== `${id}:${g}` || price > d.money) { this.confirm = `${id}:${g}`; this.render(); return; }
-      d.money -= price;
+      if (this.confirm !== `${id}:${g}` || !this.store.spend(price)) { this.confirm = `${id}:${g}`; this.render(); return; }
       (d.bought[carId] ??= {})[id] = g;
     }
     this.confirm = '';

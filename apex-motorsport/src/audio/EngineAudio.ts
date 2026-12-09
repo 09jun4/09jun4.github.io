@@ -3,8 +3,12 @@
 // engine layout; load opens a filter and drives a waveshaper. Turbo whistle,
 // blow-off, supercharger whine, intake, tire squeal, wind, backfire and
 // shift clunks are layered on top. Cockpit view muffles the exterior.
+import * as THREE from 'three';
 import type { VehiclePhysics } from '../physics/VehiclePhysics';
 import type { VehicleSpec } from '../vehicles/types';
+
+const SOUND = 343; // m/s
+const VOICES = 3; // nearest other cars that get a spatial engine voice
 
 const RECIPES: Record<VehicleSpec['engine']['firing'], number[]> = {
   flatplane: [0, 1, 0.55, 0.42, 0.3, 0.26, 0.18, 0.14, 0.1, 0.08],
@@ -40,6 +44,7 @@ export class EngineAudio {
   private lastThr = 0;
   private popT = 0;
   volume = 0.7;
+  private voices: { osc: OscillatorNode; gain: GainNode; lp: BiquadFilterNode; pan: PannerNode; car: VehiclePhysics | null }[] = [];
 
   /** Must be called from a user gesture. */
   start() {
@@ -117,6 +122,56 @@ export class EngineAudio {
     loop(this.windGain);
     this.windGain.connect(windF).connect(this.master);
     if (this.spec) this.setCar(this.spec);
+  }
+
+  /** Other cars: the nearest few get an engine voice placed in 3D (HRTF panner) with Doppler on
+   *  its pitch (Web Audio dropped panner Doppler, so the pitch is shifted by hand). */
+  others(cars: VehiclePhysics[], cam: THREE.Camera, listenerVel: { x: number; y: number; z: number }) {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    const t = ctx.currentTime, L = ctx.listener, p = cam.position;
+    const f = cam.getWorldDirection(this.tmpDir), up = this.tmpUp.set(0, 1, 0).applyQuaternion(cam.quaternion);
+    if (L.positionX) {
+      L.positionX.setTargetAtTime(p.x, t, 0.02); L.positionY.setTargetAtTime(p.y, t, 0.02); L.positionZ.setTargetAtTime(p.z, t, 0.02);
+      L.forwardX.setTargetAtTime(f.x, t, 0.02); L.forwardY.setTargetAtTime(f.y, t, 0.02); L.forwardZ.setTargetAtTime(f.z, t, 0.02);
+      L.upX.setTargetAtTime(up.x, t, 0.02); L.upY.setTargetAtTime(up.y, t, 0.02); L.upZ.setTargetAtTime(up.z, t, 0.02);
+    } else { L.setPosition(p.x, p.y, p.z); L.setOrientation(f.x, f.y, f.z, up.x, up.y, up.z); } // old Safari
+    // ponytail: sort every frame; fine for ≤ 8 cars
+    const near = cars.map((c) => ({ c, d: (c.pos.x - p.x) ** 2 + (c.pos.z - p.z) ** 2 })).sort((a, b) => a.d - b.d).slice(0, VOICES).map((n) => n.c);
+    while (this.voices.length < near.length) this.voices.push(this.voice());
+    this.voices.forEach((v, i) => {
+      const c = near[i];
+      if (!c) { v.gain.gain.setTargetAtTime(0, t, 0.1); v.car = null; return; }
+      if (v.car !== c) {
+        v.car = c;
+        const r = RECIPES[c.spec.engine.firing];
+        v.osc.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(r.length), new Float32Array(r)));
+      }
+      v.pan.positionX.setTargetAtTime(c.pos.x, t, 0.02); v.pan.positionY.setTargetAtTime(c.pos.y, t, 0.02); v.pan.positionZ.setTargetAtTime(c.pos.z, t, 0.02);
+      const dx = p.x - c.pos.x, dy = p.y - c.pos.y, dz = p.z - c.pos.z, d = Math.hypot(dx, dy, dz) || 1;
+      // closing speed of the source towards the listener (relative velocity along the line)
+      const vr = ((c.vel.x - listenerVel.x) * dx + (c.vel.y - listenerVel.y) * dy + (c.vel.z - listenerVel.z) * dz) / d;
+      const dop = SOUND / (SOUND - Math.max(-SOUND / 2, Math.min(SOUND / 2, vr)));
+      const e = c.spec.engine, rpm = Math.max(600, c.tel.rpm), thr = c.engine.throttle;
+      const f0 = (rpm / 60) * (e.cylinders / 2) * (e.firing === 'rotary' ? 1.5 : 1) * dop;
+      v.osc.frequency.setTargetAtTime(f0, t, 0.03);
+      v.lp.frequency.setTargetAtTime(400 + f0 * 2 + thr * 2500, t, 0.05);
+      v.gain.gain.setTargetAtTime(0.18 + 0.32 * thr, t, 0.05);
+    });
+  }
+
+  private tmpDir = new THREE.Vector3();
+  private tmpUp = new THREE.Vector3();
+
+  private voice() {
+    const ctx = this.ctx!;
+    const osc = ctx.createOscillator(), gain = ctx.createGain(), lp = ctx.createBiquadFilter();
+    const pan = new PannerNode(ctx, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 5, maxDistance: 600, rolloffFactor: 1.3 });
+    lp.type = 'lowpass';
+    gain.gain.value = 0;
+    osc.connect(lp).connect(gain).connect(pan).connect(this.exterior);
+    osc.start();
+    return { osc, gain, lp, pan, car: null };
   }
 
   private curve(k: number) {

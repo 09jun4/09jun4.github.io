@@ -35,6 +35,10 @@ export class TouchControls {
         <button class="t-btn t-pause" aria-label="일시정지">II</button>
       </div>`;
     parent.append(this.root);
+    // no long-press menus, text selection, magnifier or double-tap zoom: on phones those cancel the
+    // pointer and the pedal lets go
+    for (const ev of ['touchstart', 'touchmove'] as const) this.root.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+    this.root.addEventListener('contextmenu', (e) => e.preventDefault());
     const q = <T extends HTMLElement>(s: string) => this.root.querySelector(s) as T;
     const tap = (s: string, fn: () => void) => q(s).addEventListener('pointerdown', (e) => { e.preventDefault(); fn(); });
     tap('.t-up', actions.shiftUp);

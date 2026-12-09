@@ -304,3 +304,24 @@ h2.mt { margin-top: 22px; }
 .g-view .preview { display: block; width: 100%; aspect-ratio: 16 / 9; cursor: grab; touch-action: pan-y; }
 .g-view .g-xray { position: absolute; left: 10px; bottom: 10px; background: rgba(13, 16, 20, .75); }
 @media (max-width: 760px) { .g-top { grid-template-columns: 1fr; } }
+
+/* ---------- layering + no long-press / double-tap gestures in the game ---------- */
+.touch { z-index: 10; }
+.pause, .results { z-index: 40; }
+html, body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+#app { -webkit-touch-callout: none; }
+#view, .hud, .touch, button, .car-img, .preview { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+img { -webkit-user-drag: none; }
+@media (pointer: coarse) {
+  .hud-boost, .hud-aids, .hud-rpm-txt { display: none; }
+  .hud-cluster { width: 170px; }
+  .lights { top: 104px; padding: 6px 10px; }
+  .lights i { width: 22px; height: 22px; }
+  .hud-warn { top: 150px; }
+  .hud-toast { top: 52%; font-size: 14px; }
+  .race-panel { max-width: 210px; max-height: calc(45vh); overflow: hidden; }
+}
+@media (pointer: coarse) {
+  .hud-cluster { width: 196px; }
+  .hud-gear { top: 22px; right: 58px; font-size: 30px; }
+}

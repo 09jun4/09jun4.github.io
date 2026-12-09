@@ -109,7 +109,7 @@ export class Cloud {
       const was = this.state === 'in';
       this.state = 'out';
       this.user = null;
-      this.isAdmin = false;
+      this.isAdmin = this.store.admin = false;
       if (was || this.store.uid) this.store.detachAccount();
       this.onChange();
       return;
@@ -121,7 +121,7 @@ export class Cloud {
     try {
       const [snap, admin] = await Promise.all([this.sdk.getDoc(this.ref(u.uid)), checkAdmin(u)]);
       if (this.user?.uid !== u.uid) return; // signed out meanwhile
-      this.isAdmin = admin;
+      this.isAdmin = this.store.admin = admin;
       let remote = null;
       const d = snap.exists() ? snap.data() : null;
       if (d && typeof d.save === 'string') {

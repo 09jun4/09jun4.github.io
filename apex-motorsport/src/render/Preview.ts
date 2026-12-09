@@ -57,7 +57,7 @@ export class Preview {
     const S = 30;
     pw.addTrimesh(new Float32Array([-S, 0, -S, S, 0, -S, S, 0, S, -S, 0, S]), new Uint32Array([0, 2, 1, 0, 3, 2]), SURFACES.asphalt);
     this.car = new VehiclePhysics(pw, spec, setup, { abs: true, tcs: true, esc: true, autoShift: true, autoClutch: true }, { x: 0, y: spec.cgHeight + 0.05, z: 0 }, 0);
-    this.car.input.brake = 1;
+    this.car.input.handbrake = 1; // not brake: held brake at a standstill means reverse
     this.view = new VehicleView(spec, this.car);
     this.view.setXray(this.xray);
     this.scene.add(this.view.root);
