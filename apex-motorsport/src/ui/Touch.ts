@@ -104,11 +104,10 @@ export class TouchControls {
       const v = Math.max(-1, Math.min(1, d / this.gyroSens));
       input.touch.steer = v; // tilt clockwise (right) = negative = steer right
       tilt.style.transform = `translateX(${-v * 60}px)`;
-      // 3D view turned back by the tilt (smoothed), zoomed so the corners stay covered.
+      // 3D view turned back by the tilt (smoothed); no zoom: the drawn area is larger instead.
       // A clockwise tilt gives d < 0, and CSS rotate(d) then turns the picture anticlockwise.
       this.rot += (clamp(d, -60, 60) - this.rot) * 0.2;
-      const r = (this.rot * Math.PI) / 180, c = Math.abs(Math.cos(r)), sn = Math.abs(Math.sin(r)), W = innerWidth, H = innerHeight;
-      this.level(`rotate(${this.rot.toFixed(2)}deg) scale(${Math.max(c + (H / W) * sn, (W / H) * sn + c).toFixed(4)})`);
+      this.level(`rotate(${this.rot.toFixed(2)}deg)`); // the renderer draws a larger area meanwhile (same scale)
     });
 
     // gas: rises while held
@@ -139,12 +138,21 @@ export class TouchControls {
     if (v) v.style.transform = t;
   }
 
+  /** Tell the renderer to draw the larger area (gyro steering on and the controls showing). */
+  private expand(on: boolean) {
+    const v = document.getElementById('view');
+    if (!v || (v.dataset.gyro === '1') === on) return;
+    v.dataset.gyro = on ? '1' : '';
+    dispatchEvent(new Event('resize'));
+  }
+
   /** Steering mode and gyro sensitivity (degrees of tilt for full lock). */
   setSteer(mode: SteerMode, sens: number) {
     this.gyroSens = sens;
     this.gyroOn = mode === 'gyro';
     this.gyroZero = null;
     if (!this.gyroOn) { this.rot = 0; this.level(''); }
+    this.expand(this.gyroOn && !this.root.hidden);
     this.root.dataset.steer = mode;
     this.input.touch.steer = null;
     this.input.touch.steerKey = 0;
@@ -152,6 +160,7 @@ export class TouchControls {
 
   show(on: boolean) {
     this.root.hidden = !on;
+    this.expand(on && this.gyroOn);
     if (on) this.gyroZero = null; // re-centre at the start of every drive
     else { this.input.touch.steer = null; this.input.touch.steerKey = 0; this.rot = 0; this.level(''); }
   }

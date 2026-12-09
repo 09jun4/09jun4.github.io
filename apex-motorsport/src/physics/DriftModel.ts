@@ -33,8 +33,8 @@ export const ARCADE_TORQUE = 2;
 const A = ARCADE
   ? {
       TORQUE_BOOST: ARCADE_TORQUE, STEER_GRIP_TARGET: 1.15, DRIFT_MIN_SPEED: 5,
-      // handbrake drift: turns the path ~3× harder than grip steering, the lock arrives at once
-      DRIFT_STEER_START: 0.95, DRIFT_STEER_RATE: 6, DRIFT_STEER_RETURN: 5, DRIFT_TURN_ACCEL: 4.2, DRIFT_MAX_TURN_RATE: 4.2, DRIFT_MAX_SLIP_ANGLE: 0.75,
+      // handbrake drift: turns the path ~2× harder than grip steering, the lock builds up
+      DRIFT_STEER_START: 0.5, DRIFT_STEER_RATE: 2.5, DRIFT_STEER_RETURN: 4, DRIFT_TURN_ACCEL: 1.45, DRIFT_MAX_TURN_RATE: 1.5, DRIFT_MAX_SLIP_ANGLE: 0.5,
       SLIDE_ALIGN_RATE: 9, // let go of the steering and the nose snaps back onto the path
     }
   : {};

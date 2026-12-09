@@ -101,9 +101,17 @@ export class Renderer {
     this.sun.position.copy(p).addScaledVector(this.sunDir, 300);
   }
 
+  /** vertical size of the drawn area / the screen (> 1 while gyro steering draws a larger area) */
+  private fovK = 1;
+
   resize() {
-    const c = this.renderer.domElement;
-    const w = c.clientWidth || innerWidth, h = c.clientHeight || innerHeight;
+    const c = this.renderer.domElement, W = innerWidth, H = innerHeight;
+    // gyro steering turns the view back to keep the horizon level: draw a larger area at the same
+    // scale (centred, the fov widened to match) so a tilt of up to 30° leaves no empty corner
+    const g = c.dataset.gyro === '1', sn = 0.5, co = Math.cos(Math.PI / 6);
+    const w = g ? W * co + H * sn : W, h = g ? W * sn + H * co : H;
+    Object.assign(c.style, g ? { left: `${(W - w) / 2}px`, top: `${(H - h) / 2}px`, width: `${w}px`, height: `${h}px` } : { left: '', top: '', width: '', height: '' });
+    this.fovK = h / H;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -122,6 +130,9 @@ export class Renderer {
   }
 
   render() {
-    this.renderer.render(this.scene, this.camera);
+    const cam = this.camera, f = cam.fov;
+    if (this.fovK !== 1) { cam.fov = (2 * Math.atan(Math.tan((f * Math.PI) / 360) * this.fovK) * 180) / Math.PI; cam.updateProjectionMatrix(); }
+    this.renderer.render(this.scene, cam);
+    if (this.fovK !== 1) { cam.fov = f; cam.updateProjectionMatrix(); }
   }
 }

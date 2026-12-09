@@ -37,11 +37,9 @@ export class CameraRig {
 
   /** look: −1..1 glance left/right (cockpit/hood). */
   private rumble = 0;
-  private t = 0;
 
-  /** rumble: 0..1 hard acceleration / drift (shake + the chase camera falls back) */
+  /** rumble: 0..1 hard acceleration / drift (the chase camera falls back a little) */
   update(view: VehicleView, dt: number, speed: number, look = 0, rumble = 0) {
-    this.t += dt;
     this.rumble += (rumble - this.rumble) * Math.min(1, dt * 5);
     const cam = this.camera;
     const root = view.root;
@@ -55,19 +53,19 @@ export class CameraRig {
       const fwd = fw.set(0, 0, 1).applyQuaternion(root.quaternion);
       fwd.y = 0;
       fwd.normalize();
-      const dist = 5.6 + s.body.length * 0.25 + this.rumble * 0.9, height = 1.7 + s.body.height * 0.35;
+      const dist = 3.9 + s.body.length * 0.3 + this.rumble * 0.5, height = 1.35 + s.body.height * 0.3;
       const target = v2.copy(root.position).addScaledVector(fwd, -dist).addScaledVector(UP, height);
       if (!this.chaseInit) { this.chasePos.copy(target); this.chaseInit = true; }
       const k = 1 - Math.exp(-dt * 7);
       this.chasePos.lerp(target, k);
       // keep a minimum distance so the lag never puts the camera inside the car
       const off = v.copy(this.chasePos).sub(root.position);
-      if (off.length() < dist * 0.85) off.setLength(dist * 0.85);
+      off.setLength(Math.hypot(dist, height)); // fixed distance at any speed (the spring only swings the direction)
       pos.copy(root.position).add(off);
       const look = v.copy(root.position).addScaledVector(UP, 0.9).addScaledVector(fwd, 2.5);
       m.lookAt(pos, look, UP);
       quat.setFromRotationMatrix(m);
-      fov = 58;
+      fov = 44; // narrow + close: the car stays big (about a third of a 16:9 screen)
     } else {
       const eye = this.mode === 'hood' ? view.hoodLocal() : this.mode === 'bumper' ? view.bumperLocal() : view.eyeLocal();
       pos.copy(eye).applyQuaternion(root.quaternion).add(root.position);
@@ -83,9 +81,6 @@ export class CameraRig {
       quat.multiply(q);
       fov = this.mode === 'cockpit' ? 68 : 64;
     }
-    fov += Math.min(24, Math.max(0, speed) * 0.24); // faster = wider: the road rushes in
-    const a = this.rumble * (this.mode === 'chase' ? 0.045 : 0.012), t = this.t;
-    pos.x += (Math.sin(t * 41) + Math.sin(t * 23.7)) * a; pos.y += (Math.sin(t * 37.3) + Math.sin(t * 19.1)) * a;
     if (this.blend < 1) {
       this.blend = Math.min(1, this.blend + dt / 0.4);
       const t = this.blend * this.blend * (3 - 2 * this.blend);

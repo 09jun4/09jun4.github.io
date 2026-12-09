@@ -91,7 +91,9 @@ export class DriftDriver implements Steppable {
         : wheelCmd(car, pursuit(car, pts[j].x, pts[j].z, v * p.curv, 1));
       const err = this.betaRef - this.betaSeen;
       this.integ = Math.max(-20, Math.min(40, this.integ + err * dt));
-      inp.throttle = sliding ? Math.max(0, Math.min(1, 0.45 + this.d.kp * err + this.d.ki * this.integ)) : 0.7;
+      // never faster than the drift can turn this curve (80% of its limit): off the throttle above it
+      const vmax = Math.sqrt((driftTurnAccel(car) * 0.8) / Math.max(1e-3, Math.abs(pts[j].curv)));
+      inp.throttle = v > vmax ? 0 : sliding ? Math.max(0, Math.min(1, 0.45 + this.d.kp * err + this.d.ki * this.integ)) : 0.7;
       inp.brake = 0;
       return;
     }
