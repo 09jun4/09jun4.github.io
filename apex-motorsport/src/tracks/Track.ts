@@ -177,7 +177,9 @@ export function edgeWalls(path: Sample[], offset: number, from = 0, to = path.le
       const x1 = q.x + lq.x * u, z1 = q.z + lq.z * u;
       const len = Math.hypot(x1 - x0, z1 - z0);
       if (len < 0.1) continue;
-      walls.push({ x: (x0 + x1) / 2, y: (p.y + q.y) / 2 + u * Math.tan(p.bank) + h, z: (z0 + z1) / 2, hx: 0.3, hy: h, hz: len / 2 + 0.25, yaw: Math.atan2(x1 - x0, z1 - z0), kind });
+      const y0 = p.y + u * Math.tan(p.bank), y1 = q.y + u * Math.tan(q.bank);
+      walls.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 + h, z: (z0 + z1) / 2, hx: 0.3, hy: h, hz: len / 2 + 0.25, yaw: Math.atan2(x1 - x0, z1 - z0), kind,
+        ends: [{ x: x0, z: z0, y: y0, nx: l.x, nz: l.z, s: p.s }, { x: x1, z: z1, y: y1, nx: lq.x, nz: lq.z, s: q.s }] });
     }
   }
   return walls;

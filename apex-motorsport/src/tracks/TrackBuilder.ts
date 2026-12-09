@@ -28,7 +28,10 @@ export interface MeshPart {
   indices: number[];
 }
 
-export interface WallBox { x: number; y: number; z: number; hx: number; hy: number; hz: number; yaw: number; kind: 'concrete' | 'tires' | 'chevron'; fence?: number /* chain-link above it (m; a thin collider too) */ }
+export interface WallBox { x: number; y: number; z: number; hx: number; hy: number; hz: number; yaw: number; kind: 'concrete' | 'tires' | 'chevron'; fence?: number /* chain-link above it (m; a thin collider too) */;
+  ends?: [WallEnd, WallEnd] /* edge walls: the two ends on the path, so the drawn wall runs on without seams */ }
+/** a wall end: centre (x, z), base height y, horizontal outward normal of the path there (nx, nz), distance s along it */
+export interface WallEnd { x: number; z: number; y: number; nx: number; nz: number; s: number }
 
 export const left = (p: Sample) => ({ x: p.dz, z: -p.dx }); // +X is left of +Z
 

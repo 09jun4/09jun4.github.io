@@ -104,15 +104,52 @@ export class TrackView {
       if (!m) { const t = fenceT.clone(); t.repeat.set(len / 2, h / 2); t.needsUpdate = true; fenceMats.set(k, (m = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.6 }))); }
       return m;
     };
+    // edge walls with known ends: one fence material in metres (uv = distance along the path), so it runs on unbroken
+    const fenceRun = new THREE.MeshStandardMaterial({ map: fenceT, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.6 });
+    fenceT.repeat.set(0.5, 0.5);
     const plane = new THREE.PlaneGeometry(1, 1);
     // walls and fences: one merged mesh per material (hundreds of segments → a handful of draw calls)
     const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>();
-    const put = (mat: THREE.Material, g: THREE.BufferGeometry, pos: THREE.Vector3, yaw: number, scale: THREE.Vector3) => {
-      const list = byMat.get(mat) ?? [];
-      list.push(g.clone().applyMatrix4(new THREE.Matrix4().compose(pos, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), scale)));
-      byMat.set(mat, list);
+    const add = (mat: THREE.Material, g: THREE.BufferGeometry) => { const list = byMat.get(mat) ?? []; list.push(g); byMat.set(mat, list); };
+    const put = (mat: THREE.Material, g: THREE.BufferGeometry, pos: THREE.Vector3, yaw: number, scale: THREE.Vector3) =>
+      add(mat, g.toNonIndexed().applyMatrix4(new THREE.Matrix4().compose(pos, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), scale)));
+    // quads → a non-indexed geometry (flat normals); q = 4 corners [x, y, z, u, v] in order around the face
+    const quads = (qs: number[][][], ctr?: number[]) => {
+      const pos: number[] = [], uv: number[] = [];
+      for (const q of qs) for (const k of (ctr && facesIn(q, ctr) ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3])) { pos.push(q[k][0], q[k][1], q[k][2]); uv.push(q[k][3], q[k][4]); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.computeVertexNormals();
+      // corners that carry their own normal (wall sides: the path normal at that end) shade smoothly across joints
+      const nrm = g.attributes.normal as THREE.BufferAttribute;
+      let j = 0;
+      for (const q of qs) for (const k of (ctr && facesIn(q, ctr) ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3])) { if (q[k].length > 5) nrm.setXYZ(j, q[k][5], q[k][6], q[k][7]); j++; }
+      return g;
     };
+    // true when the quad's winding faces the centre (it would be culled from outside)
+    const facesIn = (q: number[][], c: number[]) => {
+      const u = [0, 1, 2].map((i) => q[1][i] - q[0][i]), v = [0, 1, 2].map((i) => q[2][i] - q[0][i]);
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      return n.reduce((sum, x, i) => sum + x * (q[0][i] + q[2][i] - 2 * c[i]) / 2, 0) < 0;
+    };
+    // shared wall ends get no cap (a cap inside the joint shows as a hairline); open ends (gaps) do
+    const endKey = (e: { x: number; z: number }) => `${Math.round(e.x * 10)},${Math.round(e.z * 10)}`, endUse = new Map<string, number>();
+    for (const w of track.walls) for (const e of w.ends ?? []) endUse.set(endKey(e), (endUse.get(endKey(e)) ?? 0) + 1);
     for (const w of track.walls) {
+      if (w.ends && w.kind !== 'chevron') {
+        // the wall follows the path between its two ends, mitred along the path normal there, so neighbours meet without gaps or steps
+        const [a, b] = w.ends, H = w.hy * 2, c = (e: typeof a, side: number, top: boolean) => [e.x + e.nx * w.hx * side, e.y + (top ? H : 0), e.z + e.nz * w.hx * side, e.s, 0];
+        const sd = (e: typeof a, side: number, top: boolean) => [...c(e, side, top), e.nx * side, 0, e.nz * side];
+        add(w.kind === 'tires' ? tires : concrete, quads([
+          [sd(a, 1, false), sd(b, 1, false), sd(b, 1, true), sd(a, 1, true)], [sd(b, -1, false), sd(a, -1, false), sd(a, -1, true), sd(b, -1, true)],
+          [c(a, 1, true), c(b, 1, true), c(b, -1, true), c(a, -1, true)],
+          ...(endUse.get(endKey(a))! > 1 ? [] : [[c(a, -1, false), c(a, 1, false), c(a, 1, true), c(a, -1, true)]]),
+          ...(endUse.get(endKey(b))! > 1 ? [] : [[c(b, 1, false), c(b, -1, false), c(b, -1, true), c(b, 1, true)]]),
+        ], [(a.x + b.x) / 2, (a.y + b.y) / 2 + w.hy, (a.z + b.z) / 2]));
+        if (w.fence) add(fenceRun, quads([[[a.x, a.y + H, a.z, a.s, 0], [b.x, b.y + H, b.z, b.s, 0], [b.x, b.y + H + w.fence, b.z, b.s, w.fence], [a.x, a.y + H + w.fence, a.z, a.s, w.fence]]]));
+        continue;
+      }
       put(w.kind === 'tires' ? tires : w.kind === 'chevron' ? chevron(w.hz * 2) : concrete, box, new THREE.Vector3(w.x, w.y, w.z), w.yaw, new THREE.Vector3(w.hx * 2, w.hy * 2, w.hz * 2));
       if (w.fence) put(fence(w.hz * 2, w.fence), plane, new THREE.Vector3(w.x, w.y + w.hy + w.fence / 2, w.z), w.yaw + Math.PI / 2, new THREE.Vector3(w.hz * 2, w.fence, 1));
     }

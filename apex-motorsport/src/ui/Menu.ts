@@ -304,11 +304,15 @@ export class Menu {
     const act = t.closest<HTMLElement>('[data-act]')?.dataset.act;
     if (act === 'quick' && this.homeCat) { // next career event of this class with the car shown
       this.cat = this.homeCat; this.pickDefaultEvent();
+      if (vehicleById(d.carId).category !== this.cat) { this.tab = 'shop'; this.render(); return; } // no car of this class yet
       // the next unfinished event if the car may enter it, else the first open tier its power allows
       const l = LADDERS.find((x) => x.cat === this.cat)!, ps = tunedPs(d, d.carId);
       let ev = careerEvent(this.event!.id)!.tier.maxPs >= ps ? this.event : null;
       l.tiers.forEach((t, i) => { if (!ev && t.maxPs >= ps && (this.store.admin || tierOpen(d.career, l, i))) ev = t.events.find((e) => (d.career[e.id] ?? 99) > 3) ?? t.events[0]; });
-      if (ev) { this.event = ev; this.onStart(); } else { this.tab = 'career'; this.render(); }
+      // no career event fits this car (over every open tier's power cap): a free race of the class instead
+      if (!ev) { d.settings.event = ({ gt: 'gt', drag: 'drag', street: 'sprint' } as const)[this.homeCat]; this.store.save(); }
+      this.event = ev;
+      this.onStart();
     } else if (act === 'start') this.onStart();
     else if (act === 'garage') this.onGarage();
     else if (act === 'resume') this.onResume();

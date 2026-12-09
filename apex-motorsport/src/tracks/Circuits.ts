@@ -143,7 +143,7 @@ export function buildCircuit(def: CircuitDef): TrackData {
     const { i, d } = nearest(w.x, w.z);
     return d > off - 1.5 && Math.abs(path[i].curv) * off < 0.85 && !(def.street && Math.abs(heightAt(w.x, w.z) - (w.y - 0.6)) > 2.5);
   });
-  if (!def.street) for (const w of walls) { w.y = heightAt(w.x, w.z) + w.hy; w.fence = 3; } // walls sit on the terrain; a 3 m catch fence on top (it collides too) so no car flies over
+  if (!def.street) for (const w of walls) { w.y = heightAt(w.x, w.z) + w.hy; w.fence = 3; for (const e of w.ends!) e.y = heightAt(e.x, e.z); } // walls sit on the terrain; a 3 m catch fence on top (it collides too) so no car flies over
   // braking boards before the slow corners that end a long straight (right-hand side)
   const boards: TrackData['boards'] = [];
   for (let i = 0; i < n; i++) {
