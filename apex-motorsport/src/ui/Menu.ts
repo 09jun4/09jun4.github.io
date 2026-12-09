@@ -18,7 +18,22 @@ const CAT: Record<Category, string> = { gt: 'GT', drag: 'DRAG', street: 'STREET'
 /** which cars may enter each free race */
 export const EVENT_CATS: Record<EventKind, Category[]> = { practice: ['street', 'gt', 'drag'], drag: ['drag'], gt: ['gt'], sprint: ['street'], drift: ['street'] };
 const KIND: Record<string, string> = { gt: '서킷', sprint: '스프린트', drift: '드리프트', drag: '드래그' };
-type Tab = 'career' | 'free' | 'shop' | 'settings';
+type Tab = 'home' | 'career' | 'free' | 'shop' | 'settings';
+/** main screen: one card per racing class */
+const HOME: Record<Category, { title: string; name: string; desc: string }> = {
+  gt: { title: 'GT<br>RACING', name: 'GT RACING', desc: '서킷 3곳에서 벌이는 GT 레이스. 다운포스와 브레이킹이 승부를 가려요.' },
+  drag: { title: 'DRAG<br>RACING', name: 'DRAG RACING', desc: '1마일 직선 승부. 출발 반응과 변속 타이밍, 그리고 출력.' },
+  street: { title: 'STREET<br>RACING', name: 'STREET RACING', desc: '밤의 도시 스프린트와 주차타워 드리프트, 지하 라이벌전.' },
+};
+const ICON: Record<string, string> = { // 24px line icons
+  garage: '<path d="M3 21V9l9-5 9 5v12M7 21v-7h10v7M7 17h10"/>',
+  career: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8M10 17h4v3h-4z"/>',
+  shop: '<path d="M3 12V4h8l10 10-8 8zM7.5 8.5h.01"/>',
+  settings: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+  exit: '<path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/>',
+};
+const icon = (k: string) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
+const asset = (p: string) => new URL(p, location.href).href;
 
 const photo = (id: string) => `<img class="car-img" src="assets/cars/${id}.jpg" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
 const tunedPs = (d: Store['data'], id: string) => dyno(tuned(d, id).spec).ps;
@@ -35,7 +50,9 @@ export class Menu {
   /** The car being driven (pause menu live setup) and how to apply a change to it. */
   live: () => Tuned | null = () => null;
   onSetup: () => void = () => {};
-  tab: Tab = 'career';
+  tab: Tab = 'home';
+  /** class picked on the main screen */
+  homeCat: Category | null = null;
   cat: Category = 'street';
   /** the career event picked (null in free race) */
   event: CareerEvent | null = null;
@@ -52,6 +69,11 @@ export class Menu {
     this.root.addEventListener('change', (e) => this.change(e));
     this.pause.addEventListener('click', (e) => this.click(e));
     this.pause.addEventListener('change', (e) => this.change(e));
+    addEventListener('keydown', (e) => { // Esc: back towards the main screen
+      if (this.root.hidden || e.key !== 'Escape') return;
+      if (this.tab !== 'home') this.tab = 'home'; else if (this.homeCat) this.homeCat = null; else return;
+      this.render();
+    });
     bindSetup(this.pause, () => this.live(), () => { this.store.save(); this.onSetup(); });
   }
 
@@ -106,6 +128,40 @@ export class Menu {
     const e = this.event && careerEvent(this.event.id);
     const pick = e ? `<h2 class="mt">출전 차량 <small>${e.tier.name} · ${e.event.name}</small></h2>${this.carList([l.cat], e.tier.maxPs)}` : '';
     return `<div class="chips">${chips}</div><p class="dim">${l.desc}</p>${tiers}${pick}${this.goRow('레이스 시작')}`;
+  }
+
+  private home() {
+    const d = this.store.data, sel = this.homeCat, c = this.cloud;
+    if (!d.owned.includes(d.carId) && d.owned.length) d.carId = d.owned[0]; // the garage button needs a car
+    const all = LADDERS.flatMap((l) => l.tiers.flatMap((t) => t.events));
+    const pod = all.filter((e) => (d.career[e.id] ?? 99) <= 3).length, wins = all.filter((e) => d.career[e.id] === 1).length;
+    const name = c.state === 'in' ? escapeHtml(c.user?.name || '드라이버') : '게스트 드라이버';
+    const cards = (['gt', 'drag', 'street'] as const).map((k) => `<button class="h-card c-${k} ${sel === k ? 'on' : ''}" data-hcat="${k}" aria-pressed="${sel === k}" aria-label="${HOME[k].name}" style="--img:url('${asset(`assets/menu/${k}.jpg`)}')"><span class="h-title"><i></i>${HOME[k].title}</span></button>`).join('');
+    let pick = '';
+    if (sel) {
+      const mine = d.owned.map(vehicleById).filter((v) => v.category === sel), v = mine.find((x) => x.id === d.carId) ?? mine[0];
+      pick = `<div class="h-sel c-${sel}"><b><i></i>SELECTED: <em>${HOME[sel].name}</em></b><p>${HOME[sel].desc}</p></div>`;
+      if (v) {
+        const t = tuned(d, v.id).spec, p = dyno(t), many = mine.length > 1 ? '' : 'disabled';
+        pick += `<img class="h-car" src="assets/cars/${v.id}.jpg" alt="${v.name}">
+          <div class="h-info c-${sel}"><button class="h-arrow" data-hcar="-1" aria-label="이전 차" ${many}>‹</button>
+            <div class="h-name"><b>${v.name}</b><small>${v.maker} · ${CAT[sel]}${Object.keys(d.parts[v.id] ?? {}).length ? ' · 튜닝' : ''}</small></div>
+            <ul><li>${t.drive.layout}</li><li>${t.engine.label}</li><li>${p.ps} PS · ${p.nm} Nm</li></ul>
+            <button class="h-arrow" data-hcar="1" aria-label="다음 차" ${many}>›</button></div>
+          <div class="h-go c-${sel}"><button class="h-btn hot" data-act="quick">레이스 시작</button><button class="h-btn" data-tab="career" data-cat="${sel}">이벤트 선택</button><button class="h-btn" data-tab="free">자유 레이스</button></div>`;
+      } else pick += `<div class="h-info c-${sel}"><div class="h-name"><b>보유한 ${CAT[sel]} 차가 없어요</b><small>딜러에서 첫 차를 사세요</small></div></div><div class="h-go c-${sel}"><button class="h-btn hot" data-tab="shop" data-cat="${sel}">딜러로</button></div>`;
+    }
+    const nav = ([['garage', 'GARAGE', 'data-act="garage"'], ['career', 'CAREER', 'data-tab="career"'], ['shop', 'DEALER', 'data-tab="shop"'], ['settings', 'SETTINGS', 'data-tab="settings"']] as const)
+      .map(([k, l, a]) => `<button class="h-nb" ${a} ${k === 'garage' && !d.owned.includes(d.carId) ? 'disabled' : ''}>${icon(k)}<span>${l}</span></button>`).join('') + `<a class="h-nb" href="/">${icon('exit')}<span>EXIT</span></a>`;
+    return `<div class="home ${sel ? 'picked' : ''}" style="--bg:url('${asset('assets/menu/bg.jpg')}')">
+      <h1 class="h-logo" aria-label="APEX MOTORSPORT"><svg viewBox="0 0 400 40" aria-hidden="true"><path d="M8 36 Q170 -4 330 10"/><path class="chk" d="M338 8h8v8h-8zM354 8h8v8h-8zM346 16h8v8h-8zM362 16h8v8h-8z"/></svg><b>APEX</b><span>MOTORSPORT</span></h1>
+      <div class="h-prof"><div class="h-avatar" aria-hidden="true">${name.slice(0, 1)}</div>
+        <div class="h-who"><b>${name}</b><small>Lv. ${pod + 1}</small><div class="h-xp" role="progressbar" aria-label="커리어 진행" aria-valuenow="${pod}" aria-valuemax="${all.length}"><i style="width:${(pod / all.length) * 100}%"></i></div><small class="h-xpn">커리어 ${pod} / ${all.length}</small></div>
+        <div class="h-cash"><b class="money" aria-label="보유 금액">${cr(this.store.funds)}</b><span aria-label="우승 횟수">우승 ${wins}</span></div>
+        <div class="acct-wrap">${this.account()}</div></div>
+      <div class="h-cards">${cards}</div>${pick}
+      <nav class="h-nav">${nav}</nav>
+      <div class="h-keys"><span><kbd>Tab</kbd> 이동</span><span><kbd>Enter</kbd> 선택</span><span><kbd>Esc</kbd> 뒤로</span></div></div>`;
   }
 
   private free(s: Settings) {
@@ -187,8 +243,10 @@ export class Menu {
       .map(([k, l]) => `<button role="tab" aria-selected="${this.tab === k}" class="${this.tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('');
     const body = this.tab === 'career' ? this.career() : this.tab === 'free' ? this.free(s) : this.tab === 'shop' ? this.shop()
       : `<div class="row2"><div><h2>운전</h2>${this.aids(s)}</div><div><h2>설정</h2>${this.settings(s)}</div></div><p class="dim mt">로그인하면 돈·차고·튜닝·세팅·기록이 구글 계정에 저장돼서 다른 기기에서도 이어져요.</p>`;
-    this.root.innerHTML = `
-      <header class="m-head"><div class="logo">APEX<span>MOTORSPORT</span></div><b class="money" aria-label="보유 금액">${cr(this.store.funds)}</b><div class="acct-wrap">${this.account()}</div></header>
+    this.root.classList.toggle('m-home', this.tab === 'home');
+    if (this.tab === 'home') this.root.innerHTML = this.home();
+    else this.root.innerHTML = `
+      <header class="m-head"><button class="ghost back" data-tab="home" aria-label="메인 화면으로">‹ 메인</button><div class="logo">APEX<span>MOTORSPORT</span></div><b class="money" aria-label="보유 금액">${cr(this.store.funds)}</b><div class="acct-wrap">${this.account()}</div></header>
       <nav class="tabs" role="tablist">${tabs}</nav>
       <section>${body}</section>
       <footer class="m-foot">W/S 가속·브레이크 · A/D 조향 · Space 핸드브레이크(드리프트 시작) · Shift/Ctrl 변속 · 1–7 H 패턴(드래그) · Z 클러치 · C 카메라 · R 리셋 · Esc 일시정지
@@ -213,6 +271,20 @@ export class Menu {
     }
     const cat = t.closest<HTMLElement>('[data-cat]');
     if (cat) { this.cat = cat.dataset.cat as Category; if (this.tab === 'career') this.pickDefaultEvent(); this.buying = ''; this.render(); return; }
+    const hcat = t.closest<HTMLElement>('[data-hcat]')?.dataset.hcat as Category | undefined;
+    if (hcat) {
+      this.homeCat = this.homeCat === hcat ? null : hcat;
+      const mine = d.owned.filter((id) => vehicleById(id).category === hcat);
+      if (this.homeCat && mine.length && !mine.includes(d.carId)) { d.carId = mine[0]; this.store.save(); }
+      this.render();
+      return;
+    }
+    const hcar = Number(t.closest<HTMLElement>('[data-hcar]')?.dataset.hcar);
+    if (hcar && this.homeCat) {
+      const mine = d.owned.filter((id) => vehicleById(id).category === this.homeCat);
+      d.carId = mine[(mine.indexOf(d.carId) + hcar + mine.length) % mine.length]; this.store.save(); this.render();
+      return;
+    }
     const cev = t.closest<HTMLElement>('[data-cev]');
     if (cev) { this.event = careerEvent(cev.dataset.cev!)?.event ?? null; this.render(); return; }
     const evb = t.closest<HTMLElement>('[data-ev]');
@@ -229,7 +301,14 @@ export class Menu {
       return;
     }
     const act = t.closest<HTMLElement>('[data-act]')?.dataset.act;
-    if (act === 'start') this.onStart();
+    if (act === 'quick' && this.homeCat) { // next career event of this class with the car shown
+      this.cat = this.homeCat; this.pickDefaultEvent();
+      // the next unfinished event if the car may enter it, else the first open tier its power allows
+      const l = LADDERS.find((x) => x.cat === this.cat)!, ps = tunedPs(d, d.carId);
+      let ev = careerEvent(this.event!.id)!.tier.maxPs >= ps ? this.event : null;
+      l.tiers.forEach((t, i) => { if (!ev && t.maxPs >= ps && (this.store.admin || tierOpen(d.career, l, i))) ev = t.events.find((e) => (d.career[e.id] ?? 99) > 3) ?? t.events[0]; });
+      if (ev) { this.event = ev; this.onStart(); } else { this.tab = 'career'; this.render(); }
+    } else if (act === 'start') this.onStart();
     else if (act === 'garage') this.onGarage();
     else if (act === 'resume') this.onResume();
     else if (act === 'reset') this.onReset();
