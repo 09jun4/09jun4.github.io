@@ -118,9 +118,12 @@ function step(car: VehiclePhysics, dt: number, first: boolean) {
   car.assists.tcsActive = false;
   let cut = 0;
   if (car.settings.tcs && thr > 0.05) {
-    let kmax = 0;
+    // the mean slip of the driven wheels: one unloaded inside wheel spinning in a corner (its diff
+    // sends it little torque) shouldn't kill the drive of the loaded one
+    let kmax = 0, nk = 0;
     const kp = (driven[2] ? s.rear : s.front).tire.peakSlip;
-    for (let i = 0; i < 4; i++) if (driven[i] && ws[i].load > 0) kmax = Math.max(kmax, ws[i].kappa * Math.sign(gearR || 1));
+    for (let i = 0; i < 4; i++) if (driven[i] && ws[i].load > 0) { kmax += ws[i].kappa * Math.sign(gearR || 1); nk++; }
+    kmax /= Math.max(1, nk);
     const c = clamp((kmax - kp * 1.15) / (kp * 1.6), 0, 0.85);
     if (c > 0.02) { cut = c; car.assists.tcsActive = true; }
   }
@@ -217,14 +220,14 @@ function step(car: VehiclePhysics, dt: number, first: boolean) {
     const rMax = (0.85 * s.front.tire.mu * ws[0].surface.mu * G) / Math.max(vAbs, 1);
     rRef = clamp(rRef, -rMax, rMax);
     const err = car.r - rRef;
-    const slip = Math.abs(beta) - 0.07; // body slip past ~4° also counts
+    const slip = Math.abs(beta) - 0.09; // body slip past ~5° also counts (a car at the limit runs 3–5°)
     if (Math.abs(err) > 0.1 || slip > 0) {
       car.assists.escActive = true;
       const amt = clamp((Math.abs(err) - 0.1) * 2600 + Math.max(0, slip) * 6000, 0, 1600);
       if (Math.abs(car.r) > Math.abs(rRef) && Math.sign(car.r) === Math.sign(rRef || car.r)) esc[car.r > 0 ? 1 : 0] = amt; // oversteer: outside front
       else esc[rRef > 0 ? 2 : 3] = amt * 0.8; // understeer: inside rear
       cut = Math.max(cut, 0.4);
-      const k = clamp(0.7 - Math.max(0, slip) * 5, 0.15, 0.7);
+      const k = clamp(0.8 - Math.max(0, slip) * 6, 0.15, 0.8);
       for (let i = 0; i < 4; i++) dt0[i] *= k;
     }
   }

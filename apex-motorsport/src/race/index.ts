@@ -12,7 +12,7 @@ export const EVENTS = ['practice', 'drag', 'gt', 'sprint', 'drift'] as const;
 export type EventKind = (typeof EVENTS)[number];
 export const EVENT_INFO: Record<EventKind, { name: string; desc: string; track: (s: Settings) => string }> = {
   practice: { name: '연습 Practice', desc: '테스트 시설 자유 주행 · AI 상대 선택', track: () => 'proving' },
-  drag: { name: '드래그 Drag', desc: '1/4 마일 · H 패턴 수동 변속 · 반응 시간·ET·트랩 속도', track: () => 'dragway' },
+  drag: { name: '드래그 Drag', desc: '1 마일 · H 패턴 수동 변속 · 반응 시간·ET·트랩 속도', track: () => 'dragway' },
   gt: { name: 'GT 레이스', desc: '8대 · 2~3랩 · 트랙 리밋 페널티', track: (s) => s.circuit },
   sprint: { name: '시티 스프린트', desc: '밤의 도시 · 교차로·고가도로·지하차도 · 결승선 먼저', track: () => 'city' },
   drift: { name: '주차타워 드리프트', desc: '나선 램프 다층 코스 · 각도·속도·라인·연결 점수', track: () => 'garage' },

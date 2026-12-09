@@ -12,6 +12,8 @@ export interface RaceResult {
   stats: [string, string][]; // the player's numbers
   notes: string[]; // coaching: what to improve
   record?: { key: string; value: number; high?: boolean }; // best-of entry for this car
+  place?: number; // finishing place (circuit, drag); drift scores are placed by the career goals
+  score?: number; // drift points
 }
 
 export abstract class Race implements Steppable {

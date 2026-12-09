@@ -13,8 +13,10 @@ import { EngineAudio } from './audio/EngineAudio';
 import { Store, tuned, type Settings, type Tuned } from './save/Save';
 import { Cloud } from './save/Cloud';
 import { Menu } from './ui/Menu';
-import { TouchControls } from './ui/Touch';
-import { Garage } from './ui/Garage';
+import { askMotion, TouchControls } from './ui/Touch';
+import { cr, Garage } from './ui/Garage';
+import { Preview } from './render/Preview';
+import { driftPlace, payout } from './career/Career';
 
 const app = document.getElementById('app')!;
 const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -28,7 +30,8 @@ async function boot() {
   const input = new Input(window);
   const audio = new EngineAudio();
   const menu = new Menu(app, store, cloud);
-  const garage = new Garage(app, store);
+  const preview = new Preview(R);
+  const garage = new Garage(app, store, preview);
   const results = new Results(app);
   let game: Game | null = null;
   let car: Tuned | null = null; // what is being driven
@@ -53,6 +56,7 @@ async function boot() {
 
   const applySettings = (s: Settings) => {
     input.steeringAssist = s.steeringAssist;
+    touch.setSteer(s.steerMode, s.gyroSens);
     audio.setVolume(s.volume);
     if (!game) {
       if (s.quality !== renderer.quality) renderer = new Renderer(canvas, s.quality);
@@ -75,7 +79,10 @@ async function boot() {
 
   menu.onStart = () => {
     audio.start();
-    const s = store.data.settings;
+    const ce = menu.event; // career event, or null for a free race
+    const s: Settings = ce ? { ...store.data.settings, event: ce.kind, circuit: ce.circuit ?? store.data.settings.circuit, laps: ce.laps ?? store.data.settings.laps, aiLevel: ce.level } : store.data.settings;
+    if (s.steerMode === 'gyro') void askMotion(); // iOS: needs the tap that starts the race
+    touch.setSteer(s.steerMode, s.gyroSens);
     car = tuned(store.data, store.data.carId);
     const { spec, setup } = car;
     if (renderer.quality !== s.quality) renderer = new Renderer(canvas, s.quality);
@@ -92,6 +99,14 @@ async function boot() {
         const ev = (rec.ev ??= {}), k = r.record.key, cur = ev[k];
         if (cur === undefined || (higherIsBetter(k) ? r.record.value > cur : r.record.value < cur)) { ev[k] = r.record.value; store.save(); best = '신기록! '; }
         best += higherIsBetter(k) ? String(Math.round(ev[k])) : fmtT(ev[k]);
+      }
+      if (ce) {
+        const d = store.data, place = r.place ?? driftPlace(ce, r.score ?? 0), prev = d.career[ce.id], won = payout(ce, place, prev);
+        d.money += won;
+        if (place <= 3) d.career[ce.id] = Math.min(prev ?? 99, place);
+        store.save();
+        r.stats.push(['상금', won ? `+${cr(won)}` : '없음 (3위 안에 들어야 해요)'], ['보유 금액', cr(d.money)]);
+        if (place <= 3 && prev && prev <= place) r.notes.push('이미 이 순위 이상을 달성한 이벤트라 상금이 절반이에요.');
       }
       setTimeout(() => { if (game?.race?.result === r) { results.show(r, best); touch.show(false); } }, 900);
     };
@@ -143,7 +158,9 @@ async function boot() {
   requestAnimationFrame(loop);
   loading.remove();
   // dev hook for automated checks (screenshots / smoke tests)
-  (window as unknown as { apex: unknown }).apex = { store, get game() { return game; }, start: () => menu.onStart(), DriftDriver };
+  (window as unknown as { apex: unknown }).apex = { store, get game() { return game; }, start: () => menu.onStart(), DriftDriver,
+    /** stock car photos for assets/cars/<id>.jpg (see README) */
+    photo: (id: string) => { const t = tuned(store.data, id); preview.show(t.base, t.setup); }, preview };
 }
 
 boot().catch((e) => {

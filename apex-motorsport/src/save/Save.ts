@@ -3,7 +3,8 @@
 // guest slot; signing out returns to a (fresh) guest state.
 import type { Setup, VehicleSpec } from '../vehicles/types';
 import { VEHICLES, vehicleById } from '../vehicles';
-import { applyParts, clampSetup, PART_IDS, type Parts } from '../tuning/Tuning';
+import { applyParts, clampSetup, PART_IDS, type PartId, type Parts } from '../tuning/Tuning';
+import { careerEvent, START_MONEY, STARTER_CAR, type CareerProgress } from '../career/Career';
 import type { CameraMode } from '../render/CameraRig';
 import { DIFFICULTIES, type Difficulty } from '../ai/AIDriver';
 import { EVENTS, type EventKind } from '../race/index';
@@ -27,6 +28,8 @@ export interface Settings {
   circuit: string; // GT race venue
   laps: number; // GT race laps (2–3)
   launchControl: boolean; // drag two-step limiter
+  steerMode: 'slider' | 'buttons' | 'gyro'; // touch steering
+  gyroSens: number; // degrees of tilt for full lock (10–60)
 }
 
 export interface CarRecord {
@@ -42,6 +45,10 @@ export interface SaveData {
   setups: Record<string, Setup>;
   parts: Record<string, Parts>;
   records: Record<string, CarRecord>;
+  money: number;
+  owned: string[]; // car ids in the garage
+  bought: Record<string, Parts>; // per car: the highest grade bought of each part (lower grades are free to fit)
+  career: CareerProgress; // best place per career event
   updatedAt: number;
 }
 
@@ -54,11 +61,15 @@ export const defaultSave = (): SaveData => ({
   settings: {
     abs: true, tcs: true, esc: true, autoShift: true, autoClutch: true, steeringAssist: true,
     hz: 120, quality: mobile ? 'low' : 'high', volume: 0.7, camera: 'chase', touch: 'auto', aiCount: 3, aiLevel: 'intermediate',
-    event: 'practice', circuit: 'gt-coast', laps: 2, launchControl: false,
+    event: 'practice', circuit: 'gt-coast', laps: 2, launchControl: false, steerMode: 'slider', gyroSens: 30,
   },
   setups: {},
   parts: {},
   records: {},
+  money: START_MONEY,
+  owned: [STARTER_CAR],
+  bought: {},
+  career: {},
   updatedAt: 0,
 });
 
@@ -82,6 +93,8 @@ export function sanitize(raw: unknown): SaveData {
     if (typeof s.circuit === 'string' && s.circuit in TRACK_BUILDERS) d.settings.circuit = s.circuit;
     if (s.laps === 2 || s.laps === 3) d.settings.laps = s.laps;
     if (typeof s.launchControl === 'boolean') d.settings.launchControl = s.launchControl;
+    if (['slider', 'buttons', 'gyro'].includes(s.steerMode as string)) d.settings.steerMode = s.steerMode!;
+    if (typeof s.gyroSens === 'number' && s.gyroSens >= 10 && s.gyroSens <= 60) d.settings.gyroSens = s.gyroSens;
   }
   // parts and setups only for known cars; setups clamped to what the fitted parts allow
   const obj = (o: unknown) => (o && typeof o === 'object' ? (o as Record<string, unknown>) : {});
@@ -107,6 +120,22 @@ export function sanitize(raw: unknown): SaveData {
       d.records[id.slice(0, 40)] = o;
     }
   }
+  // career: money, garage, bought parts. A save from before Phase 6 keeps every car it had tuned or
+  // driven, and the parts it had fitted count as bought.
+  const legacy = !Array.isArray(r.owned);
+  if (typeof r.money === 'number' && isFinite(r.money) && r.money >= 0 && r.money < 1e9) d.money = Math.round(r.money);
+  const ids = new Set(VEHICLES.map((v) => v.id));
+  const own = legacy ? [STARTER_CAR, ...Object.keys(d.parts), ...Object.keys(d.records)] : (r.owned as unknown[]);
+  d.owned = [...new Set(own.filter((x): x is string => typeof x === 'string' && ids.has(x)))];
+  if (!d.owned.length) d.owned = [STARTER_CAR];
+  for (const v of VEHICLES) {
+    const b = obj(obj(r.bought)[v.id]), out: Parts = {};
+    for (const k of PART_IDS) if (Number.isInteger(b[k]) && (b[k] as number) >= 1 && (b[k] as number) <= 4) out[k] = b[k] as number;
+    for (const [k, g] of Object.entries(d.parts[v.id] ?? {})) out[k as PartId] = Math.max(out[k as PartId] ?? 0, g ?? 0); // fitted = owned
+    if (Object.keys(out).length) d.bought[v.id] = out;
+  }
+  for (const [k, v] of Object.entries(obj(r.career))) if (careerEvent(k) && Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 99) d.career[k] = v as number;
+  if (!d.owned.includes(d.carId)) d.carId = d.owned[0];
   if (typeof r.updatedAt === 'number') d.updatedAt = r.updatedAt;
   return d;
 }

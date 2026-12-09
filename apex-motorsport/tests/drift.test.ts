@@ -114,10 +114,25 @@ describe('drift model (garage event)', () => {
     expect((await corner(hold(0.5), { drift: true })).maxB).toBeLessThan(8);
     expect((await corner((t, c, ff) => { c.input.steer = 0.8; c.input.throttle = 0.6; c.input.handbrake = t < 2 ? 1 : 0; }, { drift: true })).maxB).toBeGreaterThan(20);
   });
-  test('more lock held = more angle; letting go of the handbrake grips up again', async () => {
-    const pull = (k: number): Tech => (t, c) => { c.input.steer = k; c.input.throttle = 0.6; c.input.handbrake = t < 2 ? 1 : 0; };
-    const small = await corner(pull(0.3), { drift: true }), big = await corner(pull(1), { drift: true });
+  test('more lock held = more angle; throttle keeps the drift going, lifting grips up again', async () => {
+    const pull = (k: number, thr: number): Tech => (t, c) => { c.input.steer = k; c.input.throttle = t < 2 ? 0.6 : thr; c.input.handbrake = t < 0.5 ? 1 : 0; };
+    const small = await corner(pull(0.3, 0.6), { drift: true }), big = await corner(pull(1, 0.6), { drift: true });
     expect(big.maxB).toBeGreaterThan(small.maxB + 5);
-    expect(big.endB).toBeLessThan(big.maxB / 2);
+    expect(big.endB).toBeGreaterThan(20); // still drifting 3.5 s after the handbrake, on the throttle
+    const lift = await corner(pull(1, 0), { drift: true });
+    expect(lift.endB).toBeLessThan(big.maxB / 2);
+  });
+  test('the throttle accelerates the car through a held drift', async () => {
+    const { pw, car } = await rig(spec, { settings: { tcs: false, esc: false } });
+    car.model = 'drift';
+    run(pw, 0.5);
+    let v0 = 0;
+    run(pw, 9, (t) => {
+      car.input.throttle = 1;
+      if (t > 3) { car.input.steer = 0.8; car.input.handbrake = t < 3.5 ? 1 : 0; }
+      if (Math.abs(t - 4) < 0.005) v0 = car.tel.speed;
+    });
+    expect(Math.abs(car.tel.betaDeg)).toBeGreaterThan(20);
+    expect(car.tel.speed).toBeGreaterThan(v0 + 5);
   });
 });

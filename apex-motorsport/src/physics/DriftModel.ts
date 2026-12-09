@@ -11,17 +11,33 @@ import { clamp } from './math';
 import { interpCurve, RPM } from './Powertrain';
 import type { VehiclePhysics } from './VehiclePhysics';
 
-// Circuit Racer base values (config.js) and its global handling boosts
+// Circuit Racer base values (config.js) and its global handling boosts. DRIFT_SPEED_COST was 0.45:
+// a held drift then bled ~9 m/s², more than any engine gives back, so the throttle did nothing.
 const P = {
   // TORQUE_BOOST was 1.6 in Circuit Racer (its made-up car data); APEX cars carry real torque curves
   TORQUE_BOOST: 1.0, GRIP: 1.15 * 1.3, LATERAL_GRIP: 1.0, MAX_STEER: 0.5, STEER_GRIP_TARGET: 1.0,
   STEER_RESPONSE_RATE: 5.0 * 1.6, STEER_RETURN_RATE: 14.0,
   DRIFT_STEER_START: 0.3, DRIFT_STEER_RATE: 1.4, DRIFT_STEER_RETURN: 2.2,
-  DRIFT_MIN_SPEED: 8, DRIFT_TURN_ACCEL: 1.8, DRIFT_MAX_TURN_RATE: 2.0, DRIFT_SPEED_COST: 0.45,
+  DRIFT_MIN_SPEED: 8, DRIFT_TURN_ACCEL: 1.8, DRIFT_MAX_TURN_RATE: 2.0, DRIFT_SPEED_COST: 0.1,
   DRIFT_MAX_SLIP_ANGLE: 0.6, DRIFT_YAW_GAIN: 5.0, SLIDE_ALIGN_RATE: 4.0, SLIDE_ALIGN_DEADBAND: 0.05,
   MAX_BRAKE_DECEL: 8, ROLLING_RESISTANCE: 0.015, HANDBRAKE_DECEL: 4.5,
 };
 const G = 9.81;
+// MVP arcade handling (every event except the drag strip runs this model): no wheelspin, speed is
+// kept through turns, the lock is clamped to the grip (no understeer push), quicker and bigger drifts.
+// ponytail: the realistic models (GripModel: wheelspin, under/oversteer, aids) stay in the code and
+// in the tests; set ARCADE = false here and in VehiclePhysics to drive them again.
+export const ARCADE = true;
+const A = ARCADE
+  ? { STEER_GRIP_TARGET: 1.15, DRIFT_STEER_START: 0.6, DRIFT_STEER_RATE: 3.2, DRIFT_STEER_RETURN: 4, DRIFT_TURN_ACCEL: 2.6, DRIFT_MAX_TURN_RATE: 2.8, DRIFT_MIN_SPEED: 5 }
+  : {};
+Object.assign(P, A);
+
+/** Cornering limit of the arcade grip mode on tarmac (m/s²): the AI's speed profile */
+export function arcadeLatAccel(s: VehiclePhysics['spec']) {
+  return P.STEER_GRIP_TARGET * P.GRIP * clamp((s.rear.tire.mu * (s.rear.tire.latMu ?? 1)) / 1.12, 0.8, 1.15) * G;
+}
+export const ARCADE_BRAKE = P.MAX_BRAKE_DECEL;
 
 /** Sideways acceleration a full-lock drift turns the path at (m/s²): the drift AI's feed-forward */
 export function driftTurnAccel(car: VehiclePhysics) {
@@ -43,7 +59,9 @@ export function driftStep(car: VehiclePhysics, dt: number) {
   // ---- drift state
   const wasDrifting = M.drifting === 1;
   let steer = M.steer ?? 0;
-  const drifting = hb > 0 && (steerIn !== 0 || (wasDrifting && Math.abs(steer) > 0.05)) && speed > P.DRIFT_MIN_SPEED && gb.gear >= 0;
+  // the handbrake starts a drift; once it's going, throttle + lock keep it (no need to hold the handbrake)
+  const drifting = (hb > 0 ? steerIn !== 0 || (wasDrifting && Math.abs(steer) > 0.05) : wasDrifting && thr > 0.3 && steerIn !== 0)
+    && speed > P.DRIFT_MIN_SPEED && gb.gear >= 0;
   if (drifting && !wasDrifting) steer = clamp(steer, -P.DRIFT_STEER_START, P.DRIFT_STEER_START);
   M.drifting = drifting ? 1 : 0;
 
@@ -76,8 +94,8 @@ export function driftStep(car: VehiclePhysics, dt: number) {
   // traction: the driven tyres can't push harder than their grip (the rest is wheelspin)
   const share = s.drive.layout === 'FWD' ? s.frontWeight : s.drive.layout === 'RWD' ? 1 - s.frontWeight : 1;
   const tract = mu * G * s.mass * Math.min(1, share * 1.25);
-  M.spin = Math.abs(drive) > tract ? 1 : 0;
-  drive = clamp(drive, -tract, tract);
+  M.spin = !ARCADE && Math.abs(drive) > tract ? 1 : 0;
+  if (!ARCADE) drive = clamp(drive, -tract, tract); // arcade: no wheelspin, all the torque drives
   const aeroDrag = 0.5 * 1.2 * s.aero.cdA * vf * Math.abs(vf);
   const roll = Math.abs(vf) > 0.05 ? Math.sign(vf) * P.ROLLING_RESISTANCE * s.mass * G : 0;
   const brkF = Math.abs(vf) > 0.05 ? Math.sign(vf) * brk * P.MAX_BRAKE_DECEL * s.mass : 0;
@@ -109,7 +127,8 @@ export function driftStep(car: VehiclePhysics, dt: number) {
   const maxSteer = Math.min(P.MAX_STEER, (s.steering.wheelLock / car.setup.steeringRatio) * (Math.PI / 180));
   let yaw: number, lim = maxSteer;
   if (drifting) {
-    const sp = Math.hypot(vf, vl);
+    // the engine drives the car along its path (the nose points away from it, the push doesn't)
+    const sp = Math.max(0, Math.hypot(vf0, vl) + (vf - vf0));
     let turn = 0;
     if (sp > 0.1) turn = Math.min((Math.abs(steer) * P.DRIFT_TURN_ACCEL * mu * G) / sp, P.DRIFT_MAX_TURN_RATE) * Math.sign(steer || 1);
     const ns = Math.max(0, sp - P.DRIFT_SPEED_COST * Math.abs(turn) * sp * dt);
@@ -121,11 +140,18 @@ export function driftStep(car: VehiclePhysics, dt: number) {
     yaw = turn + (steer * P.DRIFT_MAX_SLIP_ANGLE - slip) * P.DRIFT_YAW_GAIN;
   } else {
     if (Math.abs(vf) > 0.1) lim = Math.min(lim, Math.atan((s.wheelbase * P.STEER_GRIP_TARGET * mu * G) / (vf * vf)));
-    yaw = (vf / s.wheelbase) * Math.tan(steer * lim);
+    // arcade: the wheel angle follows the input up to the grip limit (no push-wide understeer);
+    // realistic: the input scales into the limit
+    const ang = ARCADE ? clamp(steer * maxSteer, -lim, lim) : steer * lim;
+    yaw = (vf / s.wheelbase) * Math.tan(ang);
+    lim = ARCADE ? Math.abs(ang) / Math.max(Math.abs(steer), 1e-3) : lim; // wheel visuals below
     const ex = Math.abs(slip) - P.SLIDE_ALIGN_DEADBAND;
     if (ex > 0 && vf > 0) yaw -= Math.sign(slip) * ex * P.SLIDE_ALIGN_RATE;
-    const st = P.LATERAL_GRIP * mu * G * dt;
+    const st = P.LATERAL_GRIP * mu * G * dt * (ARCADE ? 2.5 : 1);
+    const vl0 = vl;
     vl = Math.abs(vl) <= st ? 0 : vl - Math.sign(vl) * st;
+    // arcade: the sideways speed turns into forward speed instead of being scrubbed off
+    if (ARCADE && vf > 0) vf = Math.sqrt(Math.max(0, vf * vf + vl0 * vl0 - vl * vl));
     car.vx = fx * vf + lx * vl;
     car.vz = fz * vf + lz * vl;
   }
@@ -157,14 +183,14 @@ export function rideOnGround(car: VehiclePhysics, dt: number, lonA: number, latA
   let n = 0, gy = 0;
   for (const w of ws) if (w.contact) { gy += w.gy; n++; }
   if (!n) { car.vy -= 9.81 * dt; car.y += car.vy * dt; return; } // off an edge: fall
-  const target = gy / n + s.cgHeight;
+  const rh = car.setup.rideHeight, target = gy / n + s.cgHeight + (rh[0] + rh[1]) / 2; // ride height lifts the body
   if (car.y > target + 0.05) { car.vy -= 9.81 * dt; car.y = Math.max(target, car.y + car.vy * dt); }
   else { car.vy = (target - car.y) / dt * 0.5; car.y = target; }
-  const gP = Math.atan(((ws[0].gy + ws[1].gy) - (ws[2].gy + ws[3].gy)) / 2 / s.wheelbase);
+  const gP = Math.atan(((ws[0].gy + ws[1].gy) - (ws[2].gy + ws[3].gy)) / 2 / s.wheelbase) + Math.atan((rh[0] - rh[1]) / s.wheelbase); // + rake
   const gR = Math.atan(((ws[1].gy + ws[3].gy) - (ws[0].gy + ws[2].gy)) / 2 / s.trackFront);
   const k = Math.min(1, dt * 8);
   const leanP = clamp(lonA * 0.006, -0.05, 0.05), leanR = clamp(-latA * 0.005, -0.06, 0.06);
   car.pitch += (gP + leanP - car.pitch) * k;
   car.roll += (gR + leanR - car.roll) * k;
-  for (const w of ws) { w.comp = car.staticComp(w.axle); w.camber = 0; }
+  for (const w of ws) { w.comp = car.staticComp(w.axle); w.camber = (car.setup.camber[w.axle] * Math.PI) / 180; } // static camber (visual)
 }

@@ -4,7 +4,8 @@
 import type { DriverInput, VehiclePhysics } from '../physics/VehiclePhysics';
 
 export interface TouchState {
-  steer: number | null; // −1..1 while a finger is on the wheel area
+  steer: number | null; // −1..1 while a finger is on the wheel area (or the gyro is on)
+  steerKey: number; // on-screen ◀ ▶ buttons: +1 left, −1 right, 0 none (ramped like keys)
   throttle: number;
   brake: number;
   handbrake: boolean;
@@ -32,7 +33,7 @@ type Action = keyof typeof KEYMAP;
 export class Input {
   private down = new Set<string>();
   private pressed = new Set<Action>();
-  readonly touch: TouchState = { steer: null, throttle: 0, brake: 0, handbrake: false, clutch: 0 };
+  readonly touch: TouchState = { steer: null, steerKey: 0, throttle: 0, brake: 0, handbrake: false, clutch: 0 };
   steeringAssist = true;
   private steer = 0;
   private thr = 0;
@@ -100,7 +101,7 @@ export class Input {
       target = this.touch.steer * lim;
       this.steer += (target - this.steer) * Math.min(1, dt * 18);
     } else {
-      const k = (this.held('left') ? 1 : 0) - (this.held('right') ? 1 : 0);
+      const k = (this.held('left') ? 1 : 0) - (this.held('right') ? 1 : 0) || this.touch.steerKey;
       target = k * lim;
       const rate = (k === 0 || Math.sign(k) !== Math.sign(this.steer) ? 4.5 : 2.4) * (this.steeringAssist ? 1 : 1.6);
       const d = target - this.steer;

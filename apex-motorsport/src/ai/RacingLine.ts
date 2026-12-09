@@ -5,6 +5,7 @@
 // braking and acceleration limits worked backward and forward along the line.
 // It uses only the car's spec — the same numbers the physics uses — so the AI
 // has no grip the player doesn't have; the physics decides what really happens.
+import { ARCADE, ARCADE_BRAKE, arcadeLatAccel } from '../physics/DriftModel';
 import type { Sample } from '../tracks/TrackBuilder';
 import { left } from '../tracks/TrackBuilder';
 import type { Setup, VehicleSpec } from '../vehicles/types';
@@ -82,13 +83,15 @@ export function speedProfile(line: RacingLine, spec: VehicleSpec, setup: Setup, 
   // sensitivity) corner below the usual 0.82 × μ; a flat caution factor for now. Upgrade: per-axle
   // load transfer from the roll-stiffness split.
   const dragSetup = spec.category === 'drag' ? 0.93 : 1;
-  const mu = 0.82 * dragSetup * (Math.abs(lf - lr) < 0.05 * Math.min(lf, lr) ? (lf + lr) / 2 : Math.min(lf, lr)) * grip;
+  const muReal = 0.82 * dragSetup * (Math.abs(lf - lr) < 0.05 * Math.min(lf, lr) ? (lf + lr) / 2 : Math.min(lf, lr)) * grip;
   const a = spec.aero;
   const cl = Math.max(0, a.clAFront + a.clARear + a.wingClPerDeg * setup.wing);
   const cd = a.cdA + a.wingCdPerDeg * setup.wing;
   // ponytail: downforce shared over the whole car. A strongly rear-biased car would need it per axle
   // (the nose sets the limit at speed); tried, but it shifted every car's braking points — cars keep a balanced aero instead
-  const c = (0.5 * RHO * cl) / m; // downforce per v² per kg
+  // arcade MVP: the handling holds a fixed lateral limit (no downforce), brakes at a fixed rate and never spins the wheels
+  const mu = ARCADE ? (arcadeLatAccel(spec) / G) * 0.95 * grip : muReal;
+  const c = ARCADE ? 0 : (0.5 * RHO * cl) / m; // downforce per v² per kg
   const P = dyno(spec).ps * 735.5 * 0.82 * spec.gearbox.efficiency; // average usable power across a gear
   const driven = spec.drive.layout === 'AWD' ? 1 : spec.drive.layout === 'RWD' ? 1 - spec.frontWeight + 0.08 : spec.frontWeight - 0.06;
   const vTop = Math.cbrt((2 * P) / (RHO * cd));
@@ -111,14 +114,14 @@ export function speedProfile(line: RacingLine, spec: VehicleSpec, setup: Setup, 
     for (let k = K; k > 0; k--) {
       const i = (k - (line.closed ? 0 : 1)) % n, j = (i + 1) % n;
       const vv = v[j];
-      const dec = latMax(vv, j) * brake * circle(vv, j) + (0.5 * RHO * cd * vv * vv) / m;
+      const dec = (ARCADE ? ARCADE_BRAKE * brake : latMax(vv, j) * brake * circle(vv, j)) + (0.5 * RHO * cd * vv * vv) / m;
       v[i] = Math.min(v[i], Math.sqrt(vv * vv + 2 * dec * ds(i)));
     }
     // acceleration: work forward
     for (let k = 0; k < K; k++) {
       const i = k % n, j = (k + 1) % n;
       const vv = Math.max(1, v[i]);
-      const trac = sm(i) * G * driven * circle(vv, i);
+      const trac = ARCADE ? Infinity : sm(i) * G * driven * circle(vv, i);
       const acc = Math.min(trac, P / (m * vv)) - (0.5 * RHO * cd * vv * vv) / m - 0.015 * G;
       v[j] = Math.min(v[j], Math.sqrt(Math.max(0, vv * vv + 2 * acc * ds(i))));
     }

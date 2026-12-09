@@ -16,7 +16,7 @@
 import { clamp } from './math';
 import { interpCurve, RPM } from './Powertrain';
 import type { VehiclePhysics } from './VehiclePhysics';
-import { rideOnGround } from './DriftModel';
+import { ARCADE, rideOnGround } from './DriftModel';
 
 const H = 1 / 1000, G = 9.81;
 const smooth = (e0: number, e1: number, x: number) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
@@ -156,7 +156,8 @@ function step(car: VehiclePhysics, h: number, conv: boolean) {
   const T = (lay === 'FWD' ? s.front : s.rear).tire, axle = lay === 'FWD' ? 0 : 1;
   const p = car.setup.pressure[axle], dp = (p - T.optPressure) / T.optPressure;
   const surf = car.corners[lay === 'FWD' ? 0 : 2].surface.mu;
-  const mu = T.mu * surf * (1 - T.pressureSens * dp * dp) * clamp(1 - T.loadSens * (Nd / (lay === 'AWD' ? 4 : 2) / T.nominalLoad - 1), 0.7, 1.15);
+  // arcade MVP: tyres that hook up (×3 grip: no wheelspin, every launch is clean)
+  const mu = (ARCADE ? 3 : 1) * T.mu * surf * (1 - T.pressureSens * dp * dp) * clamp(1 - T.loadSens * (Nd / (lay === 'AWD' ? 4 : 2) / T.nominalLoad - 1), 0.7, 1.15);
   const slipV = wd * rr - v;
   const kappa = slipV / Math.max(Math.abs(v), 2.5);
   const Bk = 1.496 / T.peakSlip;

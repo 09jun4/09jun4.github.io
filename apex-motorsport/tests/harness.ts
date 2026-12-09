@@ -13,6 +13,7 @@ export async function rig(spec: VehicleSpec, opts: { settings?: Partial<DriveSet
   opts.setup?.(setup);
   const settings: DriveSettings = { abs: false, tcs: false, esc: false, autoShift: true, autoClutch: true, ...opts.settings };
   const car = new VehiclePhysics(pw, spec, setup, settings, { x: 0, y: spec.cgHeight + 0.05, z: 0 }, 0);
+  car.model = 'grip'; // the realistic model is still tested here (the game runs the arcade one)
   return { pw, car, R };
 }
 

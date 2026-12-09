@@ -143,6 +143,7 @@ export class CircuitRace extends Race {
     if (this.jump) notes.push('부정 출발로 5초가 더해졌어요. 다섯 번째 불이 켜진 뒤 불이 꺼지는 순간 출발하세요.');
     if (!this.sprint && me.best && isFinite(bestAi)) notes.push(me.best <= bestAi ? `베스트 랩 ${fmtT(me.best)} — 이 레이스의 최고 랩이에요.` : `베스트 랩 ${fmtT(me.best)} · AI 최고 ${fmtT(bestAi)} (${(me.best - bestAi).toFixed(2)} s 차이)`);
     this.result = {
+      place: pos,
       title: pos === 1 ? '우승' : `${pos}위`,
       sub: `${this.g.track.name} · ${this.sprint ? `${(this.finishP / 1000).toFixed(1)} km` : `${this.o.laps}랩`} · ${this.entries.length}대`,
       head: ['드라이버', '차', '기록', this.sprint ? '' : '베스트 랩', '페널티'],

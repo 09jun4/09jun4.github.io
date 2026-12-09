@@ -13,7 +13,7 @@ import { clamp, set, v3, type V3 } from './math';
 import { G_CAR, G_PROP, G_TRACK, groups, SURFACES, type PhysicsWorld, type Surface } from './PhysicsWorld';
 import { Engine, Gearbox } from './Powertrain';
 import { gripStep } from './GripModel';
-import { driftStep } from './DriftModel';
+import { ARCADE, driftStep } from './DriftModel';
 import { dragStep } from './DragModel';
 
 export interface DriverInput {
@@ -93,7 +93,7 @@ export class VehiclePhysics {
   readonly corners: Corner[] = [];
   setup!: Setup;
   input: DriverInput = emptyInput();
-  model: PhysModel = 'grip';
+  model: PhysModel = ARCADE ? 'drift' : 'grip'; // arcade MVP: circuit events run the drift model's handling
   substeps = 4; // far-away AI run fewer model substeps (4 = full rate)
   // chassis state (world): CoG position, heading, body angles, velocities
   x = 0; y = 0; z = 0; yaw = 0; pitch = 0; roll = 0; // pitch + = nose up, roll + = left side down

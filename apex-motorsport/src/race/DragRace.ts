@@ -1,10 +1,10 @@
-// 1/4 mile drag race against one AI car, on the drag model (the Demon 170 dyno drivetrain).
+// 1 mile drag race against one AI car, on the drag model (the Demon 170 dyno drivetrain).
 // With auto shift off the player shifts by hand (H-pattern lever / number keys) and the clutch
 // is auto or a pedal; with auto shift on the car gets the dyno's torque converter + automatic.
 // Sportsman tree: staged → three
 // ambers 0.5 s apart → green. Leaving before the green is a red light.
 // Timing like a real dragway: RT (green → the car rolls out of the stage beam), ET from
-// that moment to the finish line, splits at 60 / 330 / 660 / 1000 ft, trap speed over
+// that moment to the finish line, splits at 60 ft, 1/8, 1/4 and 1/2 mile, trap speed over
 // the last 66 ft. The winner is whoever reaches the finish line first (RT + ET).
 import * as THREE from 'three';
 import { Race, fmtT, type RaceResult } from './Race';
@@ -13,14 +13,14 @@ import type { VehiclePhysics } from '../physics/VehiclePhysics';
 import { DragDriver, shiftPoints } from '../ai/DragDriver';
 import { rng, type Difficulty } from '../ai/AIDriver';
 import { defaultSetup, type VehicleSpec } from '../vehicles/types';
-import { LANE_U, QUARTER } from '../tracks/DragStrip';
+import { LANE_U, MILE, QUARTER } from '../tracks/DragStrip';
 import { HShifter } from '../ui/HShifter';
 import { dynoTorque } from '../tuning/Tuning';
 
-const SPLITS = [18.288, 100.584, 201.168, 304.8, QUARTER]; // 60 ft, 330 ft, 1/8 mile, 1000 ft, 1/4 mile
-const SPLIT_NAMES = ['60ft', '330ft', '1/8', '1000ft', 'ET'];
+const SPLITS = [18.288, 201.168, QUARTER, MILE / 2, MILE]; // 60 ft, 1/8, 1/4, 1/2 mile, 1 mile
+const SPLIT_NAMES = ['60ft', '1/8', '1/4', '1/2', 'ET'];
 const ROLLOUT = 0.29; // m the front tire moves before it clears the stage beam
-const TRAP = QUARTER - 20.117; // last 66 ft
+const TRAP = MILE - 20.117; // last 66 ft
 const SETTLE = 1.2; // s held on the brakes after placing
 
 interface Run {
@@ -191,7 +191,7 @@ export class DragRace extends Race {
     }
     const finished = this.runs.every((r) => r.splits.length === SPLITS.length);
     if (!this.result && me.splits.length === SPLITS.length && (finished || t - me.splits[4] > 6)) this.finish();
-    if (!this.result && t > this.green + 60) this.finish();
+    if (!this.result && t > this.green + 120) this.finish();
   }
 
   private finish() {
@@ -220,8 +220,9 @@ export class DragRace extends Race {
     if (this.grinds) notes.push(`클러치 없이 변속 시도 ${this.grinds}회.`);
     if (!notes.length) notes.push('깔끔한 런이었어요. 세팅(기어비·타이어 압력·리어 서스펜션)으로 60ft를 더 줄여 보세요.');
     const r: RaceResult = {
+      place: win ? 1 : 4, // 1:1 — a loss is off the podium (career: only a win counts)
       title: me.foul && !ai.foul ? 'RED LIGHT' : win ? '승리' : '패배',
-      sub: `1/4 마일 · ${this.g.track.name}`,
+      sub: `1 마일 · ${this.g.track.name}`,
       head: ['', 'RT', ...SPLIT_NAMES, '트랩 km/h'],
       rows: [row(me, true), row(ai, false)],
       stats: [
@@ -249,8 +250,8 @@ export class DragRace extends Race {
     const live = me.beam >= 0 ? (me.splits.length < 5 ? t - me.beam : me.splits[4] - me.beam) : 0;
     const html = `<div class="dr-tree ${light.toLowerCase()}">${light}</div>
       <div class="dr-row"><small>RT</small><b>${me.beam >= 0 ? (me.beam - gr).toFixed(3) : '—'}</b><small>ET</small><b>${live ? live.toFixed(3) : '0.000'}</b><small>60ft</small><b>${me.splits[0] ? (me.splits[0] - me.beam).toFixed(3) : '—'}</b></div>
-      <div class="dr-bar"><i style="width:${Math.min(100, (zMe / QUARTER) * 100)}%"></i><span>나</span></div>
-      <div class="dr-bar ai"><i style="width:${Math.min(100, (zAi / QUARTER) * 100)}%"></i><span>AI</span></div>
+      <div class="dr-bar"><i style="width:${Math.min(100, (zMe / MILE) * 100)}%"></i><span>나</span></div>
+      <div class="dr-bar ai"><i style="width:${Math.min(100, (zAi / MILE) * 100)}%"></i><span>AI</span></div>
       <div class="dr-hint">${this.o.launchControl && me.beam < 0 ? `런치 컨트롤 ${Math.round(car.launchRpm || this.launchRpm(car.spec))} rpm · ` : ''}${car.settings.autoClutch ? '자동 클러치' : `클러치 ${Math.round(car.input.clutch * 100)}%`} · 1–${car.gearbox.top} 기어 / 레버</div>`;
     if (html !== this.status) { this.panel.innerHTML = html; this.status = html; }
     if (this.clutchEl) this.clutchEl.style.height = `${car.input.clutch * 100}%`;

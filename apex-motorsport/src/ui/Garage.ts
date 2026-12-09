@@ -2,6 +2,10 @@
 // The setup panel is also used live in the pause menu (bindSetup).
 import { tuned, type Store, type Tuned } from '../save/Save';
 import { applyParts, clampSetup, dyno, fits, gearSpeeds, getField, GRADES, PART_IDS, PART_INFO, setField, setupFields, type PartId } from '../tuning/Tuning';
+import { partPrice } from '../career/Career';
+import type { Preview } from '../render/Preview';
+
+export const cr = (n: number) => `${Math.round(n).toLocaleString()} CR`;
 
 // Chart colours: tuned = emphasis (violet), stock = context (neutral gray, dashed + legend).
 const C_TUNED = '#9887ef', C_STOCK = '#6b7380', C_GRID = '#232a34', C_TEXT = '#e8ecf1', C_DIM = '#8b95a3';
@@ -55,13 +59,19 @@ export class Garage {
   onStart: () => void = () => {};
   private tab: 'parts' | 'setup' | 'dyno' = 'parts';
   private t: Tuned | null = null;
+  private confirm = ''; // part grade waiting for a second click to buy: "<part>:<grade>"
+  private xray = false;
 
-  constructor(parent: HTMLElement, private store: Store) {
+  constructor(parent: HTMLElement, private store: Store, private preview: Preview) {
     this.root.className = 'menu garage';
     this.root.hidden = true;
     parent.append(this.root);
     this.root.addEventListener('click', (e) => this.click(e));
-    bindSetup(this.root, () => this.t, () => { this.store.save(); this.summary(); this.drawGears(); });
+    bindSetup(this.root, () => this.t, () => { this.store.save(); this.summary(); this.drawGears(); this.preview.setup(this.t!.setup); });
+    this.root.addEventListener('change', (e) => {
+      const x = e.target as HTMLInputElement;
+      if (x.dataset.act === 'xray') { this.xray = x.checked; this.preview.setXray(x.checked); }
+    });
   }
 
   open() {
@@ -78,19 +88,28 @@ export class Garage {
       <header class="g-head"><button class="ghost" data-act="back">← 메뉴</button>
         <div class="g-title"><small>${s.maker} · ${s.engine.label} · ${s.drive.layout}</small><b>${s.name}</b></div>
         <button class="primary g-go" data-act="start">주행 시작</button></header>
-      <div class="g-sum"></div>
+      <div class="g-top"><div class="g-view"><label class="tog mini g-xray"><input type="checkbox" data-act="xray" ${this.xray ? 'checked' : ''}><span>투시</span><small>차체를 투명하게 — 서스펜션 보기</small></label></div><div class="g-sum"></div></div>
       <nav class="tabs" role="tablist">${tabs}</nav>
       <div class="g-body">${this.body(t)}</div>`;
+    this.root.querySelector('.g-view')!.prepend(this.preview.canvas);
+    this.preview.show(t.spec, t.setup);
+    this.preview.setXray(this.xray);
     this.summary();
     if (this.tab === 'dyno') this.drawDyno();
   }
 
   private body(t: Tuned) {
     if (this.tab === 'parts') {
-      return `<p class="g-note">부품은 다음 주행부터 적용돼요. 등급을 올리면 차의 물리 수치가 실제로 바뀌어요. (구매·가격은 커리어 단계에서 붙어요)</p><div class="parts">${PART_IDS.map((id) => {
-        const info = PART_INFO[id], cur = t.parts[id] ?? 0;
+      const own = this.store.data.bought[t.base.id] ?? {}, money = this.store.data.money;
+      return `<p class="g-note">부품은 다음 주행부터 적용돼요. 등급을 올리면 차의 물리 수치가 실제로 바뀌어요. 산 등급까지는 자유롭게 바꿔 끼울 수 있어요 (가격 버튼을 한 번 더 누르면 구매). 보유 <b>${cr(money)}</b></p><div class="parts">${PART_IDS.map((id) => {
+        const info = PART_INFO[id], cur = t.parts[id] ?? 0, has = own[id] ?? 0;
+        const btn = (g: string, i: number) => {
+          if (i <= has) return `<button role="radio" aria-checked="${cur === i}" class="${cur === i ? 'on' : ''}" data-part="${id}" data-g="${i}">${g}</button>`;
+          const price = partPrice(t.base, id, i), wait = this.confirm === `${id}:${i}`;
+          return `<button role="radio" aria-checked="false" class="buy ${wait ? 'wait' : ''}" data-part="${id}" data-g="${i}" ${price > money ? 'disabled' : ''} aria-label="${info.name} ${g} ${wait ? '구매 확인' : '구매'} ${cr(price)}">${g}<small>${wait ? '구매?' : cr(price)}</small></button>`;
+        };
         const ctrl = fits(t.base, id)
-          ? `<div class="grades" role="radiogroup" aria-label="${info.name} 등급">${GRADES.map((g, i) => `<button role="radio" aria-checked="${cur === i}" class="${cur === i ? 'on' : ''}" data-part="${id}" data-g="${i}">${g}</button>`).join('')}</div>`
+          ? `<div class="grades" role="radiogroup" aria-label="${info.name} 등급">${GRADES.map(btn).join('')}</div>`
           : '<div class="grades na">해당 없음</div>';
         return `<div class="part"><div class="p-info"><b>${info.name}</b> <small>${info.en}</small><p>${info.what}</p></div>${ctrl}</div>`;
       }).join('')}</div>`;
@@ -131,6 +150,15 @@ export class Garage {
 
   private setPart(id: PartId, g: number) {
     const d = this.store.data, carId = this.t!.base.id;
+    const has = d.bought[carId]?.[id] ?? 0;
+    if (g > has) {
+      // not bought yet: the first click asks, the second pays (money is checked again here)
+      const price = partPrice(this.t!.base, id, g);
+      if (this.confirm !== `${id}:${g}` || price > d.money) { this.confirm = `${id}:${g}`; this.render(); return; }
+      d.money -= price;
+      (d.bought[carId] ??= {})[id] = g;
+    }
+    this.confirm = '';
     const parts = (d.parts[carId] ??= {});
     const hadWing = this.t!.spec.aero.wingRange[1] > 0;
     if (g > 0) parts[id] = g; else delete parts[id];

@@ -143,6 +143,7 @@ export class DriftRace extends Race {
     if (s.walls) notes.push(`벽 접촉 ${s.walls}회 — 접촉하면 그때까지의 체인이 배율 없이 정산돼요.`);
     if (this.t > 240) notes.push('제한 시간 4분을 넘겨 주행이 끝났어요.');
     this.result = {
+      score: this.total,
       title: `${this.total.toLocaleString()} 점`,
       sub: `${this.g.track.name} · ${fmtT(this.t)}`,
       head: ['항목', '값'],

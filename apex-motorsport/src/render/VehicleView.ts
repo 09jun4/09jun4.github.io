@@ -80,6 +80,23 @@ function makeWheel(radius: number, width: number, front: boolean) {
 }
 
 interface WheelRig { steer: THREE.Group; spinner: THREE.Object3D; side: number }
+/** One corner's visible suspension: coilover (damper body + spring) and a lower arm, re-aimed each frame */
+interface Strut { damper: THREE.Mesh; spring: THREE.Mesh; arm: THREE.Mesh; upper: THREE.Vector3; armIn: THREE.Vector3; key: string; mat: THREE.MeshStandardMaterial }
+
+const UP = new THREE.Vector3(0, 1, 0);
+/** A coil spring of unit height along +Y (wire thickness shows the rate) */
+function coil(radius: number, wire: number) {
+  const turns = 7, pts: THREE.Vector3[] = [];
+  for (let i = 0; i <= turns * 16; i++) { const a = (i / 16) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * radius, i / (turns * 16), Math.sin(a) * radius)); }
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), turns * 24, wire, 6, false);
+}
+/** Stretch a unit +Y mesh between two points */
+function aim(m: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, k = 1) {
+  const d = b.clone().sub(a);
+  m.position.copy(a).addScaledVector(d, 0.5 * (1 - k)); // k < 1: the segment ends at b
+  m.quaternion.setFromUnitVectors(UP, d.clone().normalize());
+  m.scale.set(1, d.length() * k, 1);
+}
 const MODELS = new Map<string, Promise<THREE.Object3D | null>>(); // one download + parse per model
 
 export class VehicleView {
@@ -93,6 +110,8 @@ export class VehicleView {
   private tmpQ = new THREE.Quaternion();
   private outer: THREE.Object3D[] = [];
   private inner: THREE.Object3D[] = [this.interior];
+  private struts: Strut[] = [];
+  private shellMats: THREE.Material[] = [];
 
   constructor(public spec: VehicleSpec, public phys: VehiclePhysics) {
     const s = spec, b = s.body;
@@ -158,6 +177,8 @@ export class VehicleView {
       this.root.add(steer);
       this.wheels.push({ steer, spinner: w.spinner, side });
     }
+    this.shellMats = [paint, glass.material as THREE.Material];
+    this.buildStruts();
 
     // Minimal cockpit (seat, dash, wheel) for the cockpit camera.
     const eye = this.eyeLocal();
@@ -190,6 +211,30 @@ export class VehicleView {
     this.interior.add(dash, this.steeringWheel, roofIn);
     this.interior.visible = false;
     this.tryLoadModel();
+  }
+
+  /** Coilovers + lower arms: the upper mount is fixed on the body, the lower one rides on the wheel,
+   *  so ride height, camber and track show as the strut's length and angle; the spring's wire
+   *  thickness follows the spring rate and the damper colour the bump damping (blue soft → red stiff). */
+  private buildStruts() {
+    const s = this.spec;
+    const steel = new THREE.MeshStandardMaterial({ color: 0x2a2d33, metalness: 0.8, roughness: 0.4 });
+    for (let i = 0; i < 4; i++) {
+      const ax = i < 2 ? s.front : s.rear, track = i < 2 ? s.trackFront : s.trackRear;
+      const ox = this.phys.corners[i].hp.x >= 0 ? 1 : -1, z = this.phys.corners[i].hp.z;
+      const wc = ax.tire.radius - s.cgHeight; // wheel centre height at the design ride height
+      const mat = new THREE.MeshStandardMaterial({ color: 0x4f7bd9, metalness: 0.5, roughness: 0.35 });
+      const damper = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1, 12).translate(0, 0.5, 0), mat);
+      const spring = new THREE.Mesh(coil(0.05, 0.008), new THREE.MeshStandardMaterial({ color: 0xe8c547, metalness: 0.4, roughness: 0.4 }));
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1, 0.07).translate(0, 0.5, 0), steel);
+      this.root.add(damper, spring, arm);
+      this.struts.push({ damper, spring, arm, mat, key: '', upper: new THREE.Vector3(ox * (track / 2 - ax.tire.width / 2 - 0.2), wc + 0.38, z), armIn: new THREE.Vector3(ox * (track / 2 - ax.tire.width / 2 - 0.42), wc - 0.06, z) });
+    }
+  }
+
+  /** See-through body (garage preview): shows the suspension. */
+  setXray(on: boolean) {
+    for (const m of this.shellMats) { m.transparent = on; m.opacity = on ? 0.18 : 1; m.depthWrite = !on; m.needsUpdate = true; }
   }
 
   setCockpit(on: boolean) {
@@ -255,6 +300,8 @@ export class VehicleView {
         if (mat?.name === 'Paint') { mesh.material = mat.clone(); (mesh.material as THREE.MeshStandardMaterial).color.setHex(this.spec.body.color); }
       });
       this.body.clear();
+      this.shellMats = [];
+      m.traverse((o) => { const mm = (o as THREE.Mesh).material as THREE.Material; if ((o as THREE.Mesh).isMesh && mm && !this.shellMats.includes(mm)) this.shellMats.push(mm); });
       this.interior.visible = false;
       this.outer = this.inner = []; // a real model brings its own cockpit
       this.body.add(m);
@@ -300,8 +347,25 @@ export class VehicleView {
       const c = p.corners[i], w = this.wheels[i];
       const ax = i < 2 ? this.spec.front : this.spec.rear;
       w.steer.position.set(c.hp.x, c.hp.y - (ax.travel - c.comp), c.hp.z);
-      w.steer.rotation.set(0, c.steer, c.side * -c.camber * 0.5);
+      w.steer.rotation.set(0, c.steer, c.side * -c.camber);
       w.spinner.rotation.x = c.spin * (w.side > 0 ? -1 : 1);
+      const st = this.struts[i];
+      if (!st) continue;
+      const ox = Math.sign(c.hp.x) || 1, tw = ax.tire.width;
+      // lower mounts on the knuckle, inboard of the wheel (tilted with the camber)
+      const lower = new THREE.Vector3(-ox * (tw / 2 + 0.06), 0.06, 0).applyEuler(w.steer.rotation).add(w.steer.position);
+      const ball = new THREE.Vector3(-ox * (tw / 2 + 0.05), -0.1, 0).applyEuler(w.steer.rotation).add(w.steer.position);
+      aim(st.damper, lower, st.upper);
+      aim(st.spring, lower, st.upper, 0.62);
+      aim(st.arm, ball, st.armIn);
+      const rate = p.setup.spring[c.axle], bump = p.setup.bump[c.axle];
+      if (`${rate}/${bump}` !== st.key) {
+        st.key = `${rate}/${bump}`;
+        st.spring.geometry.dispose();
+        st.spring.geometry = coil(0.05, 0.006 + 0.006 * Math.min(2, Math.max(0.4, rate / ax.spring)));
+        const k = Math.min(1, Math.max(0, (bump / ax.bump - 0.5) / 1.5)); // 0.5× stock = blue … 2× = red
+        st.mat.color.setRGB(0.3 + 0.6 * k, 0.48 - 0.25 * k, 0.85 - 0.6 * k);
+      }
     }
     if (this.wing) this.wing.rotation.x = -(p.setup.wing * Math.PI) / 180;
     this.brakeLights.emissiveIntensity = p.tel.brake > 0.05 ? 3 : 0.4;
