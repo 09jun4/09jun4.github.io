@@ -5,6 +5,7 @@
 // `wing` (rotated by the wing setting). Physics never reads the model.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { VehiclePhysics } from '../physics/VehiclePhysics';
 import type { BodySpec, VehicleSpec } from '../vehicles/types';
 import { loftBody } from './BodyLoft';
@@ -98,6 +99,28 @@ function aim(m: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, k = 1) {
   m.quaternion.setFromUnitVectors(UP, d.clone().normalize());
   m.scale.set(1, d.length() * k, 1);
 }
+/** Merge every static mesh (not under a wheel or the wing) per material, once per model:
+ *  ~60 parts → ~11 draw calls a car, shared by every clone. The hidden engine bay is dropped. */
+function mergeStatic(scene: THREE.Object3D) {
+  scene.getObjectByName('EngineBay')?.removeFromParent();
+  scene.updateMatrixWorld(true);
+  const groups = new Map<THREE.Material, THREE.BufferGeometry[]>(), done: THREE.Mesh[] = [];
+  scene.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+    for (let p: THREE.Object3D | null = mesh; p; p = p.parent) if (/^(wheel_|wing)/i.test(p.name)) return;
+    const g = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]);
+    (groups.get(mesh.material) ?? groups.set(mesh.material, []).get(mesh.material)!).push(g);
+    done.push(mesh);
+  });
+  for (const m of done) m.removeFromParent();
+  for (const [mat, gs] of groups) { const merged = mergeGeometries(gs); if (merged) scene.add(new THREE.Mesh(merged, mat)); }
+  return scene;
+}
+
 const MODELS = new Map<string, Promise<THREE.Object3D | null>>(); // one download + parse per model
 
 export class VehicleView {
@@ -113,6 +136,7 @@ export class VehicleView {
   private inner: THREE.Object3D[] = [this.interior];
   private struts: Strut[] = [];
   private shellMats: THREE.Material[] = [];
+  private xray = false;
 
   constructor(public spec: VehicleSpec, public phys: VehiclePhysics) {
     const s = spec, b = s.body;
@@ -252,6 +276,7 @@ export class VehicleView {
 
   /** See-through body (garage preview): shows the suspension. */
   setXray(on: boolean) {
+    this.xray = on;
     for (const m of this.shellMats) { m.transparent = on; m.opacity = on ? 0.18 : 1; m.depthWrite = !on; m.needsUpdate = true; }
   }
 
@@ -300,7 +325,7 @@ export class VehicleView {
     try {
       let load = MODELS.get(url);
       if (!load) {
-        load = fetch(url, { method: 'HEAD' }).then((head) => (head.ok && (head.headers.get('content-type') ?? '').match(/gltf|octet|model/) ? new GLTFLoader().loadAsync(url).then((g) => g.scene) : null));
+        load = fetch(url, { method: 'HEAD' }).then((head) => (head.ok && (head.headers.get('content-type') ?? '').match(/gltf|octet|model/) ? new GLTFLoader().loadAsync(url).then((g) => mergeStatic(g.scene)) : null));
         MODELS.set(url, load);
       }
       const src = await load;
@@ -316,10 +341,12 @@ export class VehicleView {
         mesh.castShadow = true; mesh.receiveShadow = true;
         const mat = mesh.material as THREE.MeshStandardMaterial;
         if (mat?.name === 'Paint') { mesh.material = mat.clone(); (mesh.material as THREE.MeshStandardMaterial).color.setHex(this.spec.body.color); }
+        if (mat?.name === 'Brake') mesh.material = this.brakeLights; // lit by the brake pedal like the stock lamps
       });
       this.body.clear();
       this.shellMats = [];
-      m.traverse((o) => { const mm = (o as THREE.Mesh).material as THREE.Material; if ((o as THREE.Mesh).isMesh && mm && !this.shellMats.includes(mm)) this.shellMats.push(mm); });
+      m.traverse((o) => { const mm = (o as THREE.Mesh).material as THREE.Material; if ((o as THREE.Mesh).isMesh && mm && mm !== this.brakeLights && !this.shellMats.includes(mm)) this.shellMats.push(mm); });
+      if (this.xray) this.setXray(true); // the model can arrive after x-ray was switched on
       this.interior.visible = false;
       this.outer = this.inner = []; // a real model brings its own cockpit
       this.body.add(m);

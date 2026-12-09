@@ -1,0 +1,422 @@
+[
+ {
+  "id": "gt-mid-v8",
+  "name": "Corsa M8",
+  "category": "gt",
+  "style": "gt-mid",
+  "length": 4.58,
+  "width": 1.95,
+  "height": 1.2,
+  "color": 13114922,
+  "wheelbase": 2.65,
+  "trackFront": 1.66,
+  "trackRear": 1.62,
+  "cgHeight": 0.45,
+  "frontWeight": 0.43,
+  "tireF": {
+   "r": 0.338,
+   "w": 0.245
+  },
+  "tireR": {
+   "r": 0.352,
+   "w": 0.305
+  },
+  "wing": true,
+  "cylinders": 8,
+  "layout": "RWD",
+  "turbo": false,
+  "supercharger": false
+ },
+ {
+  "id": "gt-front-v8",
+  "name": "Arden GT-V",
+  "category": "gt",
+  "style": "gt-front",
+  "length": 4.65,
+  "width": 1.94,
+  "height": 1.25,
+  "color": 1924154,
+  "wheelbase": 2.75,
+  "trackFront": 1.63,
+  "trackRear": 1.6,
+  "cgHeight": 0.47,
+  "frontWeight": 0.49,
+  "tireF": {
+   "r": 0.345,
+   "w": 0.265
+  },
+  "tireR": {
+   "r": 0.355,
+   "w": 0.305
+  },
+  "wing": true,
+  "cylinders": 8,
+  "layout": "RWD",
+  "turbo": false,
+  "supercharger": false
+ },
+ {
+  "id": "gt-mid-v6t",
+  "name": "Kestrel V6T",
+  "category": "gt",
+  "style": "gt-mid",
+  "length": 4.55,
+  "width": 1.97,
+  "height": 1.19,
+  "color": 15902976,
+  "wheelbase": 2.62,
+  "trackFront": 1.67,
+  "trackRear": 1.62,
+  "cgHeight": 0.44,
+  "frontWeight": 0.42,
+  "tireF": {
+   "r": 0.338,
+   "w": 0.255
+  },
+  "tireR": {
+   "r": 0.352,
+   "w": 0.315
+  },
+  "wing": true,
+  "cylinders": 6,
+  "layout": "RWD",
+  "turbo": true,
+  "supercharger": false
+ },
+ {
+  "id": "gt-rear-flat6",
+  "name": "Tessera 6RS",
+  "category": "gt",
+  "style": "coupe",
+  "length": 4.56,
+  "width": 1.9,
+  "height": 1.28,
+  "color": 12109004,
+  "wheelbase": 2.46,
+  "trackFront": 1.59,
+  "trackRear": 1.56,
+  "cgHeight": 0.44,
+  "frontWeight": 0.39,
+  "tireF": {
+   "r": 0.335,
+   "w": 0.255
+  },
+  "tireR": {
+   "r": 0.352,
+   "w": 0.315
+  },
+  "wing": true,
+  "cylinders": 6,
+  "layout": "RWD",
+  "turbo": false,
+  "supercharger": false
+ },
+ {
+  "id": "gt-front-i6",
+  "name": "Meridian 30T",
+  "category": "gt",
+  "style": "gt-front",
+  "length": 4.79,
+  "width": 1.9,
+  "height": 1.36,
+  "color": 4869975,
+  "wheelbase": 2.85,
+  "trackFront": 1.6,
+  "trackRear": 1.62,
+  "cgHeight": 0.49,
+  "frontWeight": 0.51,
+  "tireF": {
+   "r": 0.345,
+   "w": 0.275
+  },
+  "tireR": {
+   "r": 0.35,
+   "w": 0.285
+  },
+  "wing": true,
+  "cylinders": 6,
+  "layout": "RWD",
+  "turbo": true,
+  "supercharger": false
+ },
+ {
+  "id": "drag-sc-v8",
+  "name": "Ravager SC",
+  "category": "drag",
+  "style": "coupe",
+  "length": 5.05,
+  "width": 1.99,
+  "height": 1.45,
+  "color": 3873885,
+  "wheelbase": 2.946,
+  "trackFront": 1.625,
+  "trackRear": 1.669,
+  "cgHeight": 0.55,
+  "frontWeight": 0.56,
+  "tireF": {
+   "r": 0.364,
+   "w": 0.245
+  },
+  "tireR": {
+   "r": 0.376,
+   "w": 0.315
+  },
+  "wing": true,
+  "cylinders": 8,
+  "layout": "RWD",
+  "turbo": false,
+  "supercharger": true
+ },
+ {
+  "id": "drag-i6-fr",
+  "name": "Raiden T6",
+  "category": "drag",
+  "style": "coupe",
+  "length": 4.52,
+  "width": 1.81,
+  "height": 1.27,
+  "color": 14835754,
+  "wheelbase": 2.55,
+  "trackFront": 1.52,
+  "trackRear": 1.53,
+  "cgHeight": 0.5,
+  "frontWeight": 0.53,
+  "tireF": {
+   "r": 0.315,
+   "w": 0.225
+  },
+  "tireR": {
+   "r": 0.345,
+   "w": 0.295
+  },
+  "wing": true,
+  "cylinders": 6,
+  "layout": "RWD",
+  "turbo": true,
+  "supercharger": false
+ },
+ {
+  "id": "drag-awd-sedan",
+  "name": "Strix RS4",
+  "category": "drag",
+  "style": "sedan",
+  "length": 4.5,
+  "width": 1.81,
+  "height": 1.44,
+  "color": 2052008,
+  "wheelbase": 2.65,
+  "trackFront": 1.545,
+  "trackRear": 1.54,
+  "cgHeight": 0.54,
+  "frontWeight": 0.59,
+  "tireF": {
+   "r": 0.33,
+   "w": 0.245
+  },
+  "tireR": {
+   "r": 0.33,
+   "w": 0.245
+  },
+  "wing": true,
+  "cylinders": 4,
+  "layout": "AWD",
+  "turbo": true,
+  "supercharger": false
+ },
+ {
+  "id": "drag-fwd-hatch",
+  "name": "Volta R",
+  "category": "drag",
+  "style": "hatch",
+  "length": 4.28,
+  "width": 1.8,
+  "height": 1.44,
+  "color": 1875087,
+  "wheelbase": 2.6,
+  "trackFront": 1.54,
+  "trackRear": 1.52,
+  "cgHeight": 0.53,
+  "frontWeight": 0.63,
+  "tireF": {
+   "r": 0.33,
+   "w": 0.255
+  },
+  "tireR": {
+   "r": 0.31,
+   "w": 0.215
+  },
+  "wing": true,
+  "cylinders": 4,
+  "layout": "FWD",
+  "turbo": true,
+  "supercharger": false
+ },
+ {
+  "id": "drag-pro-mod",
+  "name": "Tempest PM",
+  "category": "drag",
+  "style": "dragster",
+  "length": 4.9,
+  "width": 1.85,
+  "height": 1.25,
+  "color": 12588572,
+  "wheelbase": 2.8,
+  "trackFront": 1.5,
+  "trackRear": 1.42,
+  "cgHeight": 0.45,
+  "frontWeight": 0.4,
+  "tireF": {
+   "r": 0.33,
+   "w": 0.13
+  },
+  "tireR": {
+   "r": 0.438,
+   "w": 0.42
+  },
+  "wing": true,
+  "cylinders": 8,
+  "layout": "RWD",
+  "turbo": true,
+  "supercharger": false
+ },
+ {
+  "id": "street-fr-90s",
+  "name": "Hayate S2",
+  "category": "street",
+  "style": "coupe",
+  "length": 4.5,
+  "width": 1.72,
+  "height": 1.29,
+  "color": 15262938,
+  "wheelbase": 2.475,
+  "trackFront": 1.48,
+  "trackRear": 1.47,
+  "cgHeight": 0.5,
+  "frontWeight": 0.54,
+  "tireF": {
+   "r": 0.317,
+   "w": 0.215
+  },
+  "tireR": {
+   "r": 0.317,
+   "w": 0.215
+  },
+  "wing": false,
+  "cylinders": 4,
+  "layout": "RWD",
+  "turbo": true,
+  "supercharger": false
+ },
+ {
+  "id": "street-rotary-fr",
+  "name": "RZ-7",
+  "category": "street",
+  "style": "coupe",
+  "length": 4.29,
+  "width": 1.76,
+  "height": 1.23,
+  "color": 8199470,
+  "wheelbase": 2.425,
+  "trackFront": 1.46,
+  "trackRear": 1.46,
+  "cgHeight": 0.46,
+  "frontWeight": 0.5,
+  "tireF": {
+   "r": 0.315,
+   "w": 0.225
+  },
+  "tireR": {
+   "r": 0.315,
+   "w": 0.255
+  },
+  "wing": false,
+  "cylinders": 2,
+  "layout": "RWD",
+  "turbo": true,
+  "supercharger": false
+ },
+ {
+  "id": "street-light-fr",
+  "name": "Fennec S",
+  "category": "street",
+  "style": "coupe",
+  "length": 4.27,
+  "width": 1.78,
+  "height": 1.31,
+  "color": 1745881,
+  "wheelbase": 2.575,
+  "trackFront": 1.52,
+  "trackRear": 1.55,
+  "cgHeight": 0.46,
+  "frontWeight": 0.53,
+  "tireF": {
+   "r": 0.317,
+   "w": 0.215
+  },
+  "tireR": {
+   "r": 0.317,
+   "w": 0.215
+  },
+  "wing": false,
+  "cylinders": 4,
+  "layout": "RWD",
+  "turbo": false,
+  "supercharger": false
+ },
+ {
+  "id": "street-awd-sedan",
+  "name": "Nimbus RT",
+  "category": "street",
+  "style": "sedan",
+  "length": 4.6,
+  "width": 1.8,
+  "height": 1.47,
+  "color": 13620442,
+  "wheelbase": 2.65,
+  "trackFront": 1.53,
+  "trackRear": 1.54,
+  "cgHeight": 0.52,
+  "frontWeight": 0.6,
+  "tireF": {
+   "r": 0.33,
+   "w": 0.245
+  },
+  "tireR": {
+   "r": 0.33,
+   "w": 0.245
+  },
+  "wing": true,
+  "cylinders": 4,
+  "layout": "AWD",
+  "turbo": true,
+  "supercharger": false
+ },
+ {
+  "id": "street-lwb-sedan",
+  "name": "Baron 550",
+  "category": "street",
+  "style": "sedan",
+  "length": 5.26,
+  "width": 1.9,
+  "height": 1.48,
+  "color": 1382428,
+  "wheelbase": 3.21,
+  "trackFront": 1.63,
+  "trackRear": 1.65,
+  "cgHeight": 0.53,
+  "frontWeight": 0.52,
+  "tireF": {
+   "r": 0.345,
+   "w": 0.245
+  },
+  "tireR": {
+   "r": 0.345,
+   "w": 0.275
+  },
+  "wing": false,
+  "cylinders": 8,
+  "layout": "RWD",
+  "turbo": true,
+  "supercharger": false
+ }
+]
