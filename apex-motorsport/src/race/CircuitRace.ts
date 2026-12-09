@@ -9,6 +9,8 @@ import type { Game } from '../core/Game';
 import type { VehiclePhysics } from '../physics/VehiclePhysics';
 import { AIDriver, PERSONALITIES, RaceField, rng, type Difficulty } from '../ai/AIDriver';
 import { racingLine } from '../tracks/TrackPhysics';
+import { speedProfile } from '../ai/RacingLine';
+import { RacingGuide } from '../render/RacingGuide';
 import { gridSlot } from '../tracks/Track';
 import { defaultSetup, type VehicleSpec } from '../vehicles/types';
 
@@ -56,6 +58,7 @@ export class CircuitRace extends Race {
   private gridPos: number;
   private sprint: boolean;
   private finishP = 0; // sprint: line distance from the start line to the finish line
+  private guide: RacingGuide;
 
   constructor(g: Game, private o: CircuitOptions) {
     super(g);
@@ -70,6 +73,8 @@ export class CircuitRace extends Race {
     g.place(me.x, me.z, me.yaw);
     this.startPos = { x: me.x, z: me.z };
     this.field = new RaceField(line, [g.car], track.nearest, startLineS);
+    this.guide = new RacingGuide(line, track.path, speedProfile(line, g.car.spec, g.car.setup, 1, 0.9));
+    g.renderer.scene.add(this.guide.mesh);
     this.entries.push(this.entry(g.car, '나', g.car.spec.name, true));
     const r = rng(o.seed ?? 7), names = Math.floor(r() * DRIVERS.length);
     let k = 0;
@@ -157,8 +162,11 @@ export class CircuitRace extends Race {
     } satisfies RaceResult;
   }
 
+  showGuide(on: boolean) { this.guide.mesh.visible = on; }
+
   frame() {
     const g = this.g, me = this.entries[0], st = this.standings();
+    if (this.guide.mesh.visible) this.guide.update(this.field.state[0].i, me.car.tel.speed);
     const pos = st.findIndex((s) => s.e.me) + 1;
     g.hud.pos = `${pos}/${st.length}`;
     const lap = Math.min(this.o.laps, me.laps.length + 1);
@@ -173,6 +181,8 @@ export class CircuitRace extends Race {
   }
 
   dispose() {
+    this.g.renderer.scene.remove(this.guide.mesh);
+    this.guide.dispose();
     this.panel.remove();
     this.lights.el.remove();
   }

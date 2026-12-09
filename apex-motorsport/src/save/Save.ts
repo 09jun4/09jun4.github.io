@@ -31,6 +31,7 @@ export interface Settings {
   launchControl: boolean; // drag two-step limiter
   steerMode: 'slider' | 'buttons' | 'gyro'; // touch steering
   gyroSens: number; // degrees of tilt for full lock (10–60)
+  guide: boolean; // driving line in GT / street races
 }
 
 export interface CarRecord {
@@ -62,7 +63,7 @@ export const defaultSave = (): SaveData => ({
   settings: {
     abs: true, tcs: true, esc: true, autoShift: true, autoClutch: true, steeringAssist: true, xray: true,
     hz: 120, quality: mobile ? 'low' : 'high', volume: 0.7, camera: 'chase', touch: 'auto', aiCount: 3, aiLevel: 'intermediate',
-    event: 'practice', circuit: 'gt-coast', laps: 2, launchControl: false, steerMode: 'slider', gyroSens: 30,
+    event: 'practice', circuit: 'gt-coast', laps: 2, launchControl: false, steerMode: 'slider', gyroSens: 30, guide: true,
   },
   setups: {},
   parts: {},
@@ -82,7 +83,7 @@ export function sanitize(raw: unknown): SaveData {
   if (typeof r.carId === 'string' && r.carId.length < 40) d.carId = r.carId;
   if (r.settings && typeof r.settings === 'object') {
     const s = r.settings as Partial<Settings>;
-    for (const k of ['abs', 'tcs', 'esc', 'autoShift', 'autoClutch', 'steeringAssist', 'xray'] as const) if (typeof s[k] === 'boolean') d.settings[k] = s[k]!;
+    for (const k of ['abs', 'tcs', 'esc', 'autoShift', 'autoClutch', 'steeringAssist', 'xray', 'guide'] as const) if (typeof s[k] === 'boolean') d.settings[k] = s[k]!;
     if (s.hz === 120 || s.hz === 240) d.settings.hz = s.hz;
     if (s.quality === 'low' || s.quality === 'high') d.settings.quality = s.quality;
     if (typeof s.volume === 'number' && s.volume >= 0 && s.volume <= 1) d.settings.volume = s.volume;

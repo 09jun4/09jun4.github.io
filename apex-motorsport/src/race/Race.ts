@@ -27,6 +27,7 @@ export abstract class Race implements Steppable {
   prePhysics(_dt: number) {}
   postPhysics(_dt: number) {}
   frame(_dt: number) {}
+  showGuide(_on: boolean) {} // driving line (races that have one)
   dispose() {}
 }
 

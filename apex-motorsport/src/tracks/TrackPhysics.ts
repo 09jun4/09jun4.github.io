@@ -7,7 +7,10 @@ import type { TrackData } from './Track';
 export function buildTrackWorld(R: Rapier, track: TrackData, hz: number, cones = true) {
   const pw = new PhysicsWorld(R, hz);
   for (const p of track.parts) pw.addTrimesh(new Float32Array(p.positions), new Uint32Array(p.indices), SURFACES[p.surface === 'pad' ? 'asphalt' : p.surface]);
-  for (const w of track.walls) pw.addBox(w.hx, w.hy, w.hz, w, w.yaw);
+  for (const w of track.walls) {
+    pw.addBox(w.hx, w.hy, w.hz, w, w.yaw);
+    if (w.fence) pw.addBox(0.05, w.fence / 2, w.hz, { x: w.x, y: w.y + w.hy + w.fence / 2, z: w.z }, w.yaw);
+  }
   pw.world.step(); // builds the broad phase so ground raycasts work before the first real step
   const coneBodies: RAPIER.RigidBody[] = [];
   if (cones) {

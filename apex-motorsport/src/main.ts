@@ -59,6 +59,7 @@ async function boot() {
     touch.setSteer(s.steerMode, s.gyroSens);
     audio.setVolume(s.volume);
     game?.view.setXray(s.xray);
+    game?.race?.showGuide(s.guide);
     if (!game) {
       if (s.quality !== renderer.quality) renderer = new Renderer(canvas, s.quality);
       return;
@@ -93,6 +94,7 @@ async function boot() {
     game = new Game(R, renderer, track, spec, setup, { abs: s.abs, tcs: s.tcs, esc: s.esc, autoShift: s.autoShift, autoClutch: s.autoClutch }, s.hz, input, app, audio, s.camera, practice ? { count: s.aiCount, level: s.aiLevel, spec: car.base } : undefined);
     game.race = createRace(ev, game, s, car.base);
     game.view.setXray(s.xray);
+    game.race?.showGuide(s.guide);
     input.steeringAssist = s.steeringAssist;
     const rec = (store.data.records[spec.id] ??= {});
     game.onFinish = (r) => {

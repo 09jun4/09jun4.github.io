@@ -28,7 +28,7 @@ export interface MeshPart {
   indices: number[];
 }
 
-export interface WallBox { x: number; y: number; z: number; hx: number; hy: number; hz: number; yaw: number; kind: 'concrete' | 'tires' | 'chevron'; fence?: number /* chain-link above it (m, visual) */ }
+export interface WallBox { x: number; y: number; z: number; hx: number; hy: number; hz: number; yaw: number; kind: 'concrete' | 'tires' | 'chevron'; fence?: number /* chain-link above it (m; a thin collider too) */ }
 
 export const left = (p: Sample) => ({ x: p.dz, z: -p.dx }); // +X is left of +Z
 

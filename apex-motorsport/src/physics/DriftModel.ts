@@ -33,8 +33,8 @@ export const ARCADE_TORQUE = 2;
 const A = ARCADE
   ? {
       TORQUE_BOOST: ARCADE_TORQUE, STEER_GRIP_TARGET: 1.15, DRIFT_MIN_SPEED: 5,
-      // handbrake drift: turns the path ~2× harder than grip steering, the lock builds up
-      DRIFT_STEER_START: 0.5, DRIFT_STEER_RATE: 2.5, DRIFT_STEER_RETURN: 4, DRIFT_TURN_ACCEL: 1.45, DRIFT_MAX_TURN_RATE: 1.5, DRIFT_MAX_SLIP_ANGLE: 0.5,
+      // handbrake drift: turns the path ~3× harder (90° in 1 s at 95 km/h) than grip steering, the lock builds up
+      DRIFT_STEER_START: 0.9, DRIFT_STEER_RATE: 4, DRIFT_STEER_RETURN: 4, DRIFT_TURN_ACCEL: 3.1, DRIFT_MAX_TURN_RATE: 3, DRIFT_MAX_SLIP_ANGLE: 0.5,
       SLIDE_ALIGN_RATE: 9, // let go of the steering and the nose snaps back onto the path
     }
   : {};
@@ -185,14 +185,17 @@ export function driftStep(car: VehiclePhysics, dt: number) {
 
 /** Shared by the drift and drag models: height from the ground under the wheels, body pitch and
  *  roll = the ground plane plus a lean from the accelerations (lonA forward, latA left, m/s²). */
+// arcade: the car feels heavy — it falls at 2 g and a crest launches it at most 1.5 m/s upward
+const G_AIR = ARCADE ? 2 * 9.81 : 9.81, VY_TAKEOFF = ARCADE ? 1.5 : Infinity;
+
 export function rideOnGround(car: VehiclePhysics, dt: number, lonA: number, latA: number) {
   const s = car.spec, ws = car.corners;
   let n = 0, gy = 0;
   for (const w of ws) if (w.contact) { gy += w.gy; n++; }
-  if (!n) { car.vy -= 9.81 * dt; car.y += car.vy * dt; return; } // off an edge: fall
+  if (!n) { car.vy -= G_AIR * dt; car.y += car.vy * dt; return; } // off an edge: fall
   const rh = car.setup.rideHeight, target = gy / n + s.cgHeight + (rh[0] + rh[1]) / 2; // ride height lifts the body
-  if (car.y > target + 0.05) { car.vy -= 9.81 * dt; car.y = Math.max(target, car.y + car.vy * dt); }
-  else { car.vy = (target - car.y) / dt * 0.5; car.y = target; }
+  if (car.y > target + 0.05) { car.vy -= G_AIR * dt; car.y = Math.max(target, car.y + car.vy * dt); }
+  else { car.vy = Math.min(VY_TAKEOFF, (target - car.y) / dt * 0.5); car.y = target; }
   const gP = Math.atan(((ws[0].gy + ws[1].gy) - (ws[2].gy + ws[3].gy)) / 2 / s.wheelbase) + Math.atan((rh[0] - rh[1]) / s.wheelbase); // + rake
   const gR = Math.atan(((ws[1].gy + ws[3].gy) - (ws[0].gy + ws[2].gy)) / 2 / s.trackFront);
   // lean from the accelerations (squat, dive, roll), as far as the springs' travel allows: each

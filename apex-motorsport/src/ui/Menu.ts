@@ -202,6 +202,7 @@ export class Menu {
       ${tog('autoShift', '자동 변속', '끄면 Shift/Ctrl(또는 E/Q)로 직접 변속')}
       ${tog('autoClutch', '자동 클러치', '끄면 Z 키가 클러치 페달')}
       ${tog('steeringAssist', '조향 보조', '키보드·터치 조향을 속도에 맞게 제한')}
+      ${tog('guide', '주행 유도선', 'GT·스트리트: 초록 = 적정 속도, 빨강 = 너무 빠름')}
       ${tog('xray', '차체 반투명', '차고와 주행 중에 서스펜션·바퀴가 보이게')}
     </div>`;
   }
