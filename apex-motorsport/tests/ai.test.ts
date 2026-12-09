@@ -83,7 +83,7 @@ describe('GT AI', () => {
     }
     log(`hairpin: ${vTop.toFixed(0)} km/h, brakes at ${(982 - brakeAt).toFixed(0)} m before the entry, slowest ${vMin.toFixed(0)} km/h`);
     expect(982 - brakeAt).toBeGreaterThan(90); // from > 250 km/h a GT needs the 100 m board or earlier
-    expect(982 - brakeAt).toBeLessThan(260);
+    expect(982 - brakeAt).toBeLessThan(360); // arcade torque ×2: ~300 km/h on the straight, so it brakes earlier
     expect(vMin).toBeLessThan(75);
   });
 
@@ -183,7 +183,9 @@ describe('drag AI', () => {
       // per car only the shift accuracy is ordered: with the arcade tyres (no wheelspin) the ET gaps are
       // a few hundredths and a level's random shift spread can swap neighbours; the mean below is ordered
       for (let k = 1; k < res.length; k++) expect(res[k].err).toBeLessThanOrEqual(res[k - 1].err);
-      expect(res[3].total).toBeLessThan(res[0].total + 0.15);
+      // arcade torque ×2: an early shifter can finish the quarter one gear change sooner, so a car's
+      // beginner may edge its expert by a few tenths; the mean over all cars stays ordered
+      expect(res[3].total).toBeLessThan(res[0].total + 0.35);
       res.forEach((r, k) => (sum[k] += r.total));
     }
     log('mean', sum.map((t, k) => `${DIFFICULTIES[k]} ${(t / VEHICLES.length).toFixed(2)}s`).join(' | '));

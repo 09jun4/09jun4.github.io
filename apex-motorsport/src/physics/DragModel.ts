@@ -16,7 +16,7 @@
 import { clamp } from './math';
 import { interpCurve, RPM } from './Powertrain';
 import type { VehiclePhysics } from './VehiclePhysics';
-import { ARCADE, rideOnGround } from './DriftModel';
+import { ARCADE, ARCADE_TORQUE, rideOnGround } from './DriftModel';
 
 const H = 1 / 1000, G = 9.81;
 const smooth = (e0: number, e1: number, x: number) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
@@ -139,7 +139,7 @@ function step(car: VehiclePhysics, h: number, conv: boolean) {
   const twoStep = car.launchRpm > 0 && rpm > car.launchRpm;
   const fuelCut = M.lim === 1 || decelCut || twoStep || (gb.shifting && !conv && gb.lastShift === 'up');
   const bFull = 1 + E.boost;
-  let gross = interpCurve(es.torqueCurve, Math.max(rpm, es.idleRpm * 0.6));
+  let gross = interpCurve(es.torqueCurve, Math.max(rpm, es.idleRpm * 0.6)) * (ARCADE ? ARCADE_TORQUE : 1);
   if (es.turbo) gross *= 1 + E.boost * es.turbo.boostGain;
   if (es.supercharger) gross *= 1 + E.boost * es.supercharger.boostGain;
   const load = clamp((M.map - 0.25) / (bFull - 0.25), 0, 1.1);

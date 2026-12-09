@@ -28,8 +28,15 @@ const G = 9.81;
 // ponytail: the realistic models (GripModel: wheelspin, under/oversteer, aids) stay in the code and
 // in the tests; set ARCADE = false here and in VehiclePhysics to drive them again.
 export const ARCADE = true;
+/** arcade: every engine makes this many times its real torque (a faster race) */
+export const ARCADE_TORQUE = 2;
 const A = ARCADE
-  ? { STEER_GRIP_TARGET: 1.15, DRIFT_STEER_START: 0.6, DRIFT_STEER_RATE: 3.2, DRIFT_STEER_RETURN: 4, DRIFT_TURN_ACCEL: 2.6, DRIFT_MAX_TURN_RATE: 2.8, DRIFT_MIN_SPEED: 5 }
+  ? {
+      TORQUE_BOOST: ARCADE_TORQUE, STEER_GRIP_TARGET: 1.15, DRIFT_MIN_SPEED: 5,
+      // handbrake drift: turns the path ~3× harder than grip steering, the lock arrives at once
+      DRIFT_STEER_START: 0.95, DRIFT_STEER_RATE: 6, DRIFT_STEER_RETURN: 5, DRIFT_TURN_ACCEL: 4.2, DRIFT_MAX_TURN_RATE: 4.2, DRIFT_MAX_SLIP_ANGLE: 0.75,
+      SLIDE_ALIGN_RATE: 9, // let go of the steering and the nose snaps back onto the path
+    }
   : {};
 Object.assign(P, A);
 

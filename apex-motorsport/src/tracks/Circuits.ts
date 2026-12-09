@@ -135,10 +135,11 @@ export function buildCircuit(def: CircuitDef): TrackData {
   };
   const startI = nearest(def.start[0], def.start[1]).i, startS = path[startI].s;
 
-  // barriers: tire walls behind the run-off (or concrete at the road edge on a street circuit),
-  // left out where they would cut a corner or come near another part of the track
-  const off = def.street ? hw + 0.9 : hw + kerb + 32;
-  const walls: WallBox[] = edgeWalls(path, off, 0, n, def.street ? 3 : 6, def.street ? 0.6 : 0.5, def.street ? 'concrete' : 'tires').filter((w) => {
+  // barriers: a concrete wall 2 m outside the track limit (road edge + kerb) all the way round, so
+  // no car leaves the course; left out only where it would cut a hairpin's inside or come near
+  // another part of the track
+  const off = def.street ? hw + 0.9 : hw + kerb + 2;
+  const walls: WallBox[] = edgeWalls(path, off, 0, n, def.street ? 3 : 4, 0.6, 'concrete').filter((w) => {
     const { i, d } = nearest(w.x, w.z);
     return d > off - 1.5 && Math.abs(path[i].curv) * off < 0.85 && !(def.street && Math.abs(heightAt(w.x, w.z) - (w.y - 0.6)) > 2.5);
   });
@@ -176,7 +177,7 @@ export function buildCircuit(def: CircuitDef): TrackData {
   const lamps: { x: number; y: number; z: number }[] = [];
   if (def.night) {
     for (let i = 0; i < n; i += 20) {
-      const p = path[i], l = left(p), u = (i / 20) % 2 ? hw + 2 : -(hw + 2);
+      const p = path[i], l = left(p), u = ((i / 20) % 2 ? 1 : -1) * (off + 1.5); // behind the wall
       lamps.push({ x: p.x + l.x * u, y: p.y + u * Math.tan(p.bank), z: p.z + l.z * u });
     }
   }

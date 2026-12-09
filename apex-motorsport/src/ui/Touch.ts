@@ -6,7 +6,7 @@
 import type { Input } from '../core/Input';
 
 export type SteerMode = 'slider' | 'buttons' | 'gyro';
-const GAS_RAMP = 1.0; // s from touch to full throttle
+const GAS_RAMP = 0.4; // s from touch to full throttle
 const GAS_MIN = 0.12; // a tap still does something
 
 export class TouchControls {
@@ -25,7 +25,7 @@ export class TouchControls {
         <div class="t-col">
           <button class="t-btn t-up" aria-label="업시프트">▲</button>
           <button class="t-btn t-dn" aria-label="다운시프트">▼</button>
-          <button class="t-btn t-hb" aria-label="핸드브레이크">HB</button>
+          <button class="t-btn t-hb" aria-label="드리프트 (핸드브레이크)">DRIFT</button>
         </div>
         <div class="t-pedal t-brake" aria-label="브레이크"><div class="t-fill"></div><span>BRAKE</span></div>
         <div class="t-pedal t-gas" aria-label="가속 (누르고 있으면 1초 만에 풀 스로틀)"><div class="t-fill"></div><span>GAS</span></div>

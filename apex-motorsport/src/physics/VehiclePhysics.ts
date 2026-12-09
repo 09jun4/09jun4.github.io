@@ -390,6 +390,19 @@ export class VehiclePhysics {
     const hl = s.body.length / 2, hw = s.body.width / 2;
     const sf = -Math.sign(fx * nx + fz * nz), sl = -Math.sign(lx * nx + lz * nz);
     const rx = fx * hl * sf * 0.85 + lx * hw * sl, rz = fz * hl * sf * 0.85 + lz * hw * sl;
+    if (ARCADE) { // slide along the wall: only the push into it goes, the nose turns parallel to it
+      const vc = this.vx * nx + this.vz * nz;
+      this.x += nx * Math.min(0.5, depth + Math.max(0, -vc) * dt); this.z += nz * Math.min(0.5, depth + Math.max(0, -vc) * dt);
+      if (vc >= 0) return;
+      const keep = 1 - Math.min(0.25, -vc * 0.015); // a hard hit still costs a little speed
+      this.vx = (this.vx - vc * nx * 1.1) * keep; this.vz = (this.vz - vc * nz * 1.1) * keep;
+      const d = Math.sign(-nz * fx + nx * fz) || 1, tgt = Math.atan2(-nz * d, nx * d);
+      const diff = Math.atan2(Math.sin(tgt - this.yaw), Math.cos(tgt - this.yaw));
+      if (Math.abs(diff) < 1.3) this.yaw += diff * Math.min(1, dt * 10);
+      this.r *= 0.5;
+      this.impact = Math.max(this.impact, -vc);
+      return;
+    }
     const pvx = this.vx + this.r * rz, pvz = this.vz - this.r * rx;
     const vn = pvx * nx + pvz * nz;
     const push = Math.min(0.5, depth + Math.max(0, -vn) * dt);

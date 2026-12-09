@@ -15,6 +15,7 @@ import type { Renderer } from '../render/Renderer';
 import { TrackView } from '../render/TrackView';
 import { VehicleView } from '../render/VehicleView';
 import { Input } from './Input';
+import { Minimap } from '../ui/Minimap';
 import { Hud } from '../ui/Hud';
 import type { Setup, VehicleSpec } from '../vehicles/types';
 import type { EngineAudio } from '../audio/EngineAudio';
@@ -73,6 +74,7 @@ export class Game {
     this.cam = new CameraRig(renderer.camera);
     this.cam.mode = camMode;
     this.hud = new Hud(hudParent);
+    this.minimap = new Minimap(this.hud.root, track.path, track.closed);
     audio?.setCar(spec);
     if (ai && ai.count > 0) this.addAi(ai);
   }
@@ -136,6 +138,21 @@ export class Game {
     this.lap.cur = 0;
   }
 
+  private readonly minimap: Minimap;
+  private stuck = 0;
+  private moved = false;
+  /** Back on the course after 2 s stuck against something with the throttle down, far off the
+   *  course or fallen off a level. Only once the car has moved (not on the grid / at the tree). */
+  private autoRecover(dt: number) {
+    const car = this.car, k = this.track.kind;
+    if (k === 'test' || k === 'drag') return;
+    if (car.tel.speed > 5) this.moved = true;
+    const { i, d } = this.track.nearest(car.pos.x, car.pos.z, car.pos.y);
+    const bad = this.moved && ((car.input.throttle > 0.5 && car.tel.speed < 1.5) || d > this.track.halfWidth + 12 || car.pos.y < this.track.path[i].y - 4);
+    this.stuck = bad ? this.stuck + dt : 0;
+    if (this.stuck > 2) { this.stuck = 0; this.moved = false; this.resetCar(); this.hud.toast('코스 복귀', 0.9); }
+  }
+
   frame(dtReal: number) {
     const dt = Math.min(dtReal, 0.2); // slow phones (5 fps) still run the physics in real time
     const car = this.car;
@@ -167,13 +184,15 @@ export class Game {
       this.trackView.cones.setMatrixAt(i, this.m4);
     }
     this.trackView.cones.instanceMatrix.needsUpdate = true;
-    this.cam.update(this.view, dt, car.tel.speed, this.input.look);
+    this.cam.update(this.view, dt, car.tel.speed, this.input.look, Math.min(1, Math.max(0, car.tel.lonG) * 1.2 * car.input.throttle + (car.m.drifting ? 0.7 : 0)));
+    if (!this.paused) this.autoRecover(dt);
     this.renderer.follow(this.view.root.position);
     if (this.field) {
       const ord = this.field.order();
       this.hud.pos = `${ord.indexOf(0) + 1}/${ord.length}`;
     }
     this.hud.update(car, dt, this.lap, this.tests);
+    this.minimap.update(car, this.others);
     this.audio?.update(car, dt, this.cam.mode === 'cockpit');
     this.audio?.others(this.others, this.renderer.camera, car.vel);
     this.renderer.adapt(dtReal);

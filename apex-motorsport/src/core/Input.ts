@@ -75,7 +75,7 @@ export class Input {
     const s = car.spec;
     // pedals
     const kT = this.held('throttle') ? 1 : 0, kB = this.held('brake') ? 1 : 0;
-    this.thr += (kT - this.thr) * Math.min(1, dt / (kT ? 0.12 : 0.06));
+    this.thr = kT ? Math.min(1, this.thr + dt / 0.4) : Math.max(0, this.thr - dt / 0.15); // full throttle in 0.4 s
     this.brk += (kB - this.brk) * Math.min(1, dt / (kB ? 0.1 : 0.05));
     inp.throttle = Math.max(this.thr, this.touch.throttle);
     inp.brake = Math.max(this.brk, this.touch.brake);
@@ -90,7 +90,9 @@ export class Input {
     // steering
     const v = Math.abs(car.tel.speed);
     let lim = 1;
-    if (this.steeringAssist && v > 8) {
+    // handbrake / drifting: full lock and a quicker hand (the drift turns harder than grip)
+    const drift = this.held('handbrake') || this.touch.handbrake || car.m.drifting === 1;
+    if (this.steeringAssist && v > 8 && !drift) {
       // road-wheel angle that uses the available grip on this car + a peak slip margin
       const full = (s.steering.wheelLock / car.setup.steeringRatio) * (Math.PI / 180);
       const need = (s.wheelbase * s.front.tire.mu * 9.81) / (v * v) + ((s.front.tire.peakAngle * 1.3) * Math.PI) / 180;
@@ -103,7 +105,7 @@ export class Input {
     } else {
       const k = (this.held('left') ? 1 : 0) - (this.held('right') ? 1 : 0) || this.touch.steerKey;
       target = k * lim;
-      const rate = (k === 0 || Math.sign(k) !== Math.sign(this.steer) ? 4.5 : 2.4) * (this.steeringAssist ? 1 : 1.6);
+      const rate = (k === 0 || Math.sign(k) !== Math.sign(this.steer) ? 4.5 : 2.4) * (this.steeringAssist ? 1 : 1.6) * (drift ? 2.5 : 1);
       const d = target - this.steer;
       this.steer += Math.sign(d) * Math.min(Math.abs(d), rate * dt);
     }
