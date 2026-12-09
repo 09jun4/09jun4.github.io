@@ -53,7 +53,7 @@ export class CameraRig {
       const fwd = fw.set(0, 0, 1).applyQuaternion(root.quaternion);
       fwd.y = 0;
       fwd.normalize();
-      const dist = 3.9 + s.body.length * 0.3 + this.rumble * 0.5, height = 1.35 + s.body.height * 0.3;
+      const dist = 4.1 + s.body.length * 0.3 + this.rumble * 0.5, height = 3.0 + s.body.height * 0.3; // ~30° above the car: more of the track ahead
       const target = v2.copy(root.position).addScaledVector(fwd, -dist).addScaledVector(UP, height);
       if (!this.chaseInit) { this.chasePos.copy(target); this.chaseInit = true; }
       const k = 1 - Math.exp(-dt * 7);
@@ -62,7 +62,7 @@ export class CameraRig {
       const off = v.copy(this.chasePos).sub(root.position);
       off.setLength(Math.hypot(dist, height)); // fixed distance at any speed (the spring only swings the direction)
       pos.copy(root.position).add(off);
-      const look = v.copy(root.position).addScaledVector(UP, 0.9).addScaledVector(fwd, 2.5);
+      const look = v.copy(root.position).addScaledVector(UP, 0.1).addScaledVector(fwd, 4.5);
       m.lookAt(pos, look, UP);
       quat.setFromRotationMatrix(m);
       fov = 44; // narrow + close: the car stays big (about a third of a 16:9 screen)
