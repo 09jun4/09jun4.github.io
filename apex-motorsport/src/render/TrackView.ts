@@ -1,5 +1,6 @@
 // Visual side of a track: meshes from the shared TrackData plus its decor.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { left, type MeshPart } from '../tracks/TrackBuilder';
 import type { TrackData, Theme } from '../tracks/Track';
 import { asphaltRough, asphaltTexture, boardTexture, chevronTexture, concreteTexture, facadeTexture, fenceTexture, grassTexture, gravelTexture, hazardTexture, kerbTexture, padTexture, parkingSignTexture, stripeTexture } from './Textures';
@@ -104,20 +105,21 @@ export class TrackView {
       return m;
     };
     const plane = new THREE.PlaneGeometry(1, 1);
+    // walls and fences: one merged mesh per material (hundreds of segments → a handful of draw calls)
+    const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>();
+    const put = (mat: THREE.Material, g: THREE.BufferGeometry, pos: THREE.Vector3, yaw: number, scale: THREE.Vector3) => {
+      const list = byMat.get(mat) ?? [];
+      list.push(g.clone().applyMatrix4(new THREE.Matrix4().compose(pos, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), scale)));
+      byMat.set(mat, list);
+    };
     for (const w of track.walls) {
-      const m = new THREE.Mesh(box, w.kind === 'tires' ? tires : w.kind === 'chevron' ? chevron(w.hz * 2) : concrete);
-      m.scale.set(w.hx * 2, w.hy * 2, w.hz * 2);
-      m.position.set(w.x, w.y, w.z);
-      m.rotation.y = w.yaw;
-      m.castShadow = m.receiveShadow = true;
+      put(w.kind === 'tires' ? tires : w.kind === 'chevron' ? chevron(w.hz * 2) : concrete, box, new THREE.Vector3(w.x, w.y, w.z), w.yaw, new THREE.Vector3(w.hx * 2, w.hy * 2, w.hz * 2));
+      if (w.fence) put(fence(w.hz * 2, w.fence), plane, new THREE.Vector3(w.x, w.y + w.hy + w.fence / 2, w.z), w.yaw + Math.PI / 2, new THREE.Vector3(w.hz * 2, w.fence, 1));
+    }
+    for (const [mat, list] of byMat) {
+      const m = new THREE.Mesh(mergeGeometries(list), mat);
+      m.castShadow = m.receiveShadow = !('alphaTest' in mat && (mat as THREE.MeshStandardMaterial).alphaTest > 0);
       this.group.add(m);
-      if (w.fence) {
-        const f = new THREE.Mesh(plane, fence(w.hz * 2, w.fence));
-        f.scale.set(w.hz * 2, w.fence, 1);
-        f.position.set(w.x, w.y + w.hy + w.fence / 2, w.z);
-        f.rotation.y = w.yaw + Math.PI / 2;
-        this.group.add(f);
-      }
     }
 
     // Braking boards
@@ -135,7 +137,38 @@ export class TrackView {
     // Buildings / decks / stands
     const facade = facadeTexture(), glow = night ? facadeTexture(true) : null;
     const hazard = new THREE.MeshStandardMaterial({ map: hazardTexture(), roughness: 0.6 }), pSign = parkingSignTexture();
+    // Plain and windowed boxes are merged into one mesh each (vertex colours, per-box UV repeat):
+    // the city has hundreds and one draw call apiece was too slow on phones.
+    const merged = { win: [] as THREE.BufferGeometry[], plain: [] as THREE.BufferGeometry[] };
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
     for (const b of dec.boxes ?? []) {
+      if (b.hazard || b.sign || b.emissive) continue;
+      const g = box.clone(), uv = g.attributes.uv, n = uv.count, c = new Float32Array(n * 3);
+      if (b.windows) for (let i = 0; i < n; i++) {
+        const f = Math.floor(i / 4), su = f < 2 ? b.d : b.w, sv = f === 2 || f === 3 ? b.d : b.h;
+        uv.setXY(i, uv.getX(i) * Math.max(1, su / 12), uv.getY(i) * Math.max(1, sv / 24));
+      }
+      col.setHex(b.color);
+      for (let i = 0; i < n; i++) col.toArray(c, i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+      g.applyMatrix4(m4.compose(new THREE.Vector3(b.x, b.y, b.z), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.yaw ?? 0), new THREE.Vector3(b.w, b.h, b.d)));
+      (b.windows ? merged.win : merged.plain).push(g);
+    }
+    if (merged.win.length || merged.plain.length) {
+      facade.wrapS = facade.wrapT = THREE.RepeatWrapping;
+      if (glow) glow.wrapS = glow.wrapT = THREE.RepeatWrapping;
+      const winMat = new THREE.MeshStandardMaterial({ map: facade, vertexColors: true, roughness: 0.8, emissiveMap: glow, emissive: glow ? 0xffffff : 0x000000, emissiveIntensity: glow ? 0.9 : 0 });
+      const plainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
+      for (const [list, mat] of [[merged.win, winMat], [merged.plain, plainMat]] as const) {
+        if (!list.length) continue;
+        const m = new THREE.Mesh(mergeGeometries(list), mat);
+        m.castShadow = !night;
+        m.receiveShadow = true;
+        this.group.add(m);
+      }
+    }
+    for (const b of dec.boxes ?? []) {
+      if (!(b.hazard || b.sign || b.emissive)) continue;
       const mat = b.windows
         ? new THREE.MeshStandardMaterial({ map: facade, color: b.color, roughness: 0.8, emissiveMap: glow, emissive: glow ? 0xffffff : 0x000000, emissiveIntensity: glow ? 0.9 : 0 })
         : new THREE.MeshStandardMaterial({ color: b.color, roughness: 0.75, emissive: b.emissive ?? 0 });
@@ -203,16 +236,15 @@ export class TrackView {
     if (dec.posts) {
       const postGeo = new THREE.BoxGeometry(0.15, 1, 0.15);
       const postMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f0, roughness: 0.6 });
-      const step = Math.round(50 / ds);
+      const step = Math.round(50 / ds), posts: THREE.BufferGeometry[] = [];
       for (let i = 0; i < n; i += step) {
         const p = track.path[i], l = left(p);
         for (const side of [-1, 1]) {
           const u = side * (track.halfWidth + track.kerb + 3);
-          const m = new THREE.Mesh(postGeo, postMat);
-          m.position.set(p.x + l.x * u, track.heightAt(p.x + l.x * u, p.z + l.z * u) + 0.5, p.z + l.z * u);
-          this.group.add(m);
+          posts.push(postGeo.clone().translate(p.x + l.x * u, track.heightAt(p.x + l.x * u, p.z + l.z * u) + 0.5, p.z + l.z * u));
         }
       }
+      if (posts.length) this.group.add(new THREE.Mesh(mergeGeometries(posts), postMat));
     }
   }
 }

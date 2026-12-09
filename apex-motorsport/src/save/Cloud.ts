@@ -131,6 +131,7 @@ export class Cloud {
       this.store.attachAccount(u.uid, remote, {
         set: (save) => this.sdk.setDoc(this.ref(u.uid), { save: JSON.stringify(save), updatedAt: this.sdk.serverTimestamp() }),
       });
+      if (admin) this.store.grantAll(); // site owner: every car and part, unlimited money
     } catch (e) {
       console.error('[APEX] load failed', e);
       this.state = 'in';

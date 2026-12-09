@@ -137,7 +137,7 @@ export class Game {
   }
 
   frame(dtReal: number) {
-    const dt = Math.min(dtReal, 0.1);
+    const dt = Math.min(dtReal, 0.2); // slow phones (5 fps) still run the physics in real time
     const car = this.car;
     if (!this.paused) {
       this.input.update(dt, car);

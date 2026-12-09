@@ -59,7 +59,7 @@ export class Menu {
   private pickDefaultEvent() {
     const d = this.store.data, l = LADDERS.find((x) => x.cat === this.cat)!;
     let pick: CareerEvent | null = null;
-    l.tiers.forEach((t, i) => { if (tierOpen(d.career, l, i)) for (const e of t.events) if (!pick && (d.career[e.id] ?? 99) > 3) pick = e; });
+    l.tiers.forEach((t, i) => { if (this.store.admin || tierOpen(d.career, l, i)) for (const e of t.events) if (!pick && (d.career[e.id] ?? 99) > 3) pick = e; });
     this.event = pick ?? l.tiers[0].events[0];
   }
 
@@ -93,7 +93,7 @@ export class Menu {
     const d = this.store.data, l = LADDERS.find((x) => x.cat === this.cat)!;
     const chips = LADDERS.map((x) => `<button class="chip ${x.cat === this.cat ? 'on' : ''}" data-cat="${x.cat}" aria-pressed="${x.cat === this.cat}">${x.name}</button>`).join('');
     const tiers = l.tiers.map((t, i) => {
-      const open = tierOpen(d.career, l, i);
+      const open = this.store.admin || tierOpen(d.career, l, i);
       const evs = t.events.map((e) => {
         const best = d.career[e.id], sel = this.event?.id === e.id;
         return `<button class="ev ${sel ? 'sel' : ''}" data-cev="${e.id}" aria-pressed="${sel}" ${open ? '' : 'disabled'}>

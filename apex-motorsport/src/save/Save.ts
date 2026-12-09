@@ -3,7 +3,7 @@
 // guest slot; signing out returns to a (fresh) guest state.
 import type { Setup, VehicleSpec } from '../vehicles/types';
 import { VEHICLES, vehicleById } from '../vehicles';
-import { applyParts, clampSetup, PART_IDS, type PartId, type Parts } from '../tuning/Tuning';
+import { applyParts, clampSetup, GRADES, PART_IDS, type PartId, type Parts } from '../tuning/Tuning';
 import { careerEvent, START_MONEY, STARTER_CAR, type CareerProgress } from '../career/Career';
 import type { CameraMode } from '../render/CameraRig';
 import { DIFFICULTIES, type Difficulty } from '../ai/AIDriver';
@@ -174,6 +174,18 @@ export class Store {
     if (n > this.funds) return false;
     if (!this.admin) this.data.money -= n;
     return true;
+  }
+
+  /** Admin: own every car and every part grade (kept in the save, so it survives a reload). */
+  grantAll() {
+    const d = this.data;
+    let changed = false;
+    for (const v of VEHICLES) {
+      if (!d.owned.includes(v.id)) { d.owned.push(v.id); changed = true; }
+      const b = (d.bought[v.id] ??= {});
+      for (const id of PART_IDS) if ((b[id] ?? 0) < GRADES.length - 1) { b[id] = GRADES.length - 1; changed = true; }
+    }
+    if (changed) this.save();
   }
 
   constructor() {
