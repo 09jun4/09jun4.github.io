@@ -195,9 +195,20 @@ export function rideOnGround(car: VehiclePhysics, dt: number, lonA: number, latA
   else { car.vy = (target - car.y) / dt * 0.5; car.y = target; }
   const gP = Math.atan(((ws[0].gy + ws[1].gy) - (ws[2].gy + ws[3].gy)) / 2 / s.wheelbase) + Math.atan((rh[0] - rh[1]) / s.wheelbase); // + rake
   const gR = Math.atan(((ws[1].gy + ws[3].gy) - (ws[0].gy + ws[2].gy)) / 2 / s.trackFront);
+  // lean from the accelerations (squat, dive, roll), as far as the springs' travel allows: each
+  // wheel takes up its share, so the wheels stay on the road and the struts visibly work
+  const F = s.front, Rr = s.rear, cF = car.staticComp(0), cR = car.staticComp(1);
+  const roomF = Math.min(cF - 0.005, F.travel - F.bumpStop - cF), roomR = Math.min(cR - 0.005, Rr.travel - Rr.bumpStop - cR);
+  const limP = Math.min(roomF / ws[0].hp.z, roomR / -ws[2].hp.z), limR = Math.min(roomF, roomR) / (s.trackFront / 2);
   const k = Math.min(1, dt * 8);
-  const leanP = clamp(lonA * 0.006, -0.05, 0.05), leanR = clamp(-latA * 0.005, -0.06, 0.06);
+  const leanP = clamp(lonA * 0.012, -limP, limP), leanR = clamp(-latA * 0.01, -limR, limR);
   car.pitch += (gP + leanP - car.pitch) * k;
   car.roll += (gR + leanR - car.roll) * k;
-  for (const w of ws) { w.comp = car.staticComp(w.axle); w.camber = (car.setup.camber[w.axle] * Math.PI) / 180; } // static camber (visual)
+  car.m.leanP = car.pitch - gP; car.m.leanR = car.roll - gR; // the lean part (the ground plane tilts the wheels too)
+  const lp = Math.sin(car.m.leanP), lr = Math.sin(car.m.leanR);
+  for (const w of ws) {
+    const ax = w.axle === 0 ? F : Rr;
+    w.comp = clamp(car.staticComp(w.axle) - w.hp.z * lp + w.hp.x * lr, 0.005, ax.travel - ax.bumpStop); // nose up = fronts extend
+    w.camber = (car.setup.camber[w.axle] * Math.PI) / 180; // static camber (visual)
+  }
 }

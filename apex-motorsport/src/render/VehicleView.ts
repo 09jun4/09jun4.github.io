@@ -126,6 +126,9 @@ const MODELS = new Map<string, Promise<THREE.Object3D | null>>(); // one downloa
 export class VehicleView {
   readonly root = new THREE.Group(); // at the CoG, follows the physics body
   readonly body = new THREE.Group(); // swappable visual
+  private bodyPos = new THREE.Vector3();
+  private lean = new THREE.Quaternion();
+  private leanE = new THREE.Euler();
   readonly interior = new THREE.Group(); // shown in cockpit view
   readonly steeringWheel: THREE.Group;
   private wheels: WheelRig[] = [];
@@ -137,6 +140,8 @@ export class VehicleView {
   private struts: Strut[] = [];
   private shellMats: THREE.Material[] = [];
   private xray = false;
+  private tmpV = new THREE.Vector3();
+  private tmpV2 = new THREE.Vector3();
 
   constructor(public spec: VehicleSpec, public phys: VehiclePhysics) {
     const s = spec, b = s.body;
@@ -144,6 +149,7 @@ export class VehicleView {
     const midZ = (s.wheelbase * (1 - s.frontWeight) - s.wheelbase * s.frontWeight) / 2; // wheelbase centre in CoG frame
     this.body.position.set(0, groundY, midZ);
     this.root.add(this.body);
+    this.bodyPos.copy(this.body.position);
     this.root.add(this.interior);
 
     const paint = new THREE.MeshPhysicalMaterial({ color: b.color, metalness: 0.5, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08 });
@@ -388,6 +394,11 @@ export class VehicleView {
     this.tmpQ.set(p.prevRot.x, p.prevRot.y, p.prevRot.z, p.prevRot.w);
     this.root.quaternion.set(p.rot.x, p.rot.y, p.rot.z, p.rot.w);
     this.root.quaternion.slerpQuaternions(this.tmpQ, this.root.quaternion.clone(), alpha);
+    // x-ray: the body's lean on its springs drawn 2.5× (the real travel is a few cm), turned about
+    // the centre of gravity; the struts' top mounts go with it (nose up = −x, left side up = −z)
+    const ex = this.xray ? 1.5 : 0, E = this.lean.setFromEuler(this.leanE.set(-(p.m.leanP ?? 0) * ex, 0, -(p.m.leanR ?? 0) * ex));
+    this.body.quaternion.copy(E);
+    this.body.position.copy(this.bodyPos).applyQuaternion(E);
     for (let i = 0; i < 4; i++) {
       const c = p.corners[i], w = this.wheels[i];
       const ax = i < 2 ? this.spec.front : this.spec.rear;
@@ -400,9 +411,10 @@ export class VehicleView {
       // lower mounts on the knuckle, inboard of the wheel (tilted with the camber)
       const lower = new THREE.Vector3(-ox * (tw / 2 + 0.06), 0.06, 0).applyEuler(w.steer.rotation).add(w.steer.position);
       const ball = new THREE.Vector3(-ox * (tw / 2 + 0.05), -0.1, 0).applyEuler(w.steer.rotation).add(w.steer.position);
-      aim(st.damper, lower, st.upper);
-      aim(st.spring, lower, st.upper, 0.62);
-      aim(st.arm, ball, st.armIn);
+      const up = this.tmpV.copy(st.upper).applyQuaternion(E), inb = this.tmpV2.copy(st.armIn).applyQuaternion(E);
+      aim(st.damper, lower, up);
+      aim(st.spring, lower, up, 0.62);
+      aim(st.arm, ball, inb);
       const rate = p.setup.spring[c.axle], bump = p.setup.bump[c.axle];
       if (`${rate}/${bump}` !== st.key) {
         st.key = `${rate}/${bump}`;
