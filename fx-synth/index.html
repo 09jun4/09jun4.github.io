@@ -96,6 +96,27 @@
   .gen-info { font-family: var(--mono); font-size: 11px; color: #b9c3d8; min-height: 14px; }
   .add { border: 1px dashed var(--line); background: none; border-radius: 10px; padding: 10px; color: var(--muted); cursor: pointer; }
   .add:hover { color: var(--accent); border-color: var(--accent); }
+  .add-row { display: flex; gap: 6px; }
+  .add-row .add:first-child { flex: 1; }
+  body.dropping .app { outline: 2px dashed var(--accent); outline-offset: -6px; }
+  #photoDlg { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px;
+    width: min(560px, 94vw); padding: 16px; }
+  #photoDlg::backdrop { background: rgba(0,0,0,.6); }
+  #photoDlg h2 { margin: 0 0 10px; font-size: 15px; }
+  #photoImg { display: block; max-width: 100%; max-height: 180px; margin: 0 auto 10px; border-radius: 8px; background: #fff; }
+  #photoStatus { color: var(--muted); font-size: 12px; min-height: 16px; }
+  #photoStatus.error { color: var(--danger); }
+  #photoList { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+  .prow-photo { display: flex; flex-direction: column; gap: 2px; }
+  .prow-photo .track-head { --c: var(--accent); }
+  .dlg-row { display: flex; justify-content: flex-end; gap: 8px; }
+  .dlg-row .btn:disabled { opacity: .5; cursor: default; }
+  #acct .who { color: var(--muted); font-size: 12px; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #acct .acct-btn { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  #acct .acct-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: min(92vw, 520px); padding: 10px 14px;
+    border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 50; }
+  .toast.on { opacity: 1; }
   .help { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; color: var(--muted); font-size: 12px; }
   .help summary { cursor: pointer; color: var(--text); font-weight: 600; }
   .help code { font-family: var(--mono); color: #b9e8ff; background: #0b1622; padding: 1px 4px; border-radius: 4px; }
@@ -146,6 +167,7 @@
       <label for="preset">Examples</label>
       <select id="preset"></select>
     </div>
+    <div class="hgroup" id="acct"></div>
   </header>
 
   <main>
@@ -179,7 +201,13 @@
         <div class="gen-info" id="genInfo"></div>
       </div>
       <div id="tracks" style="display:flex;flex-direction:column;gap:10px"></div>
-      <button class="add" id="addBtn">+ Add function</button>
+      <div class="add-row">
+        <button class="add" id="addBtn">+ Add function</button>
+        <button class="add" id="photoBtn" title="Add functions from a photo of formulas (or drop / paste an image)">Photo</button>
+        <button class="add" id="camBtn" title="Take a photo of formulas">Camera</button>
+      </div>
+      <input type="file" id="photoFile" accept="image/*" hidden>
+      <input type="file" id="camFile" accept="image/*" capture="environment" hidden>
       <details class="help">
         <summary>Syntax reference</summary>
         <ul>
@@ -224,6 +252,54 @@
     </section>
   </main>
 </div>
+
+<dialog id="photoDlg" aria-labelledby="photoTitle">
+  <form method="dialog">
+    <h2 id="photoTitle">Formulas from photo</h2>
+    <img id="photoImg" alt="Attached image">
+    <div id="photoStatus" role="status"></div>
+    <div id="photoList"></div>
+    <p style="color:var(--muted);font-size:11px;margin:0 0 10px">Check and fix each formula before adding. y is frequency in Hz, so small values like sin(x) are below hearing — scale them, e.g. 440 + 200 sin(x).</p>
+    <div class="dlg-row">
+      <button class="btn" value="cancel">Cancel</button>
+      <button class="btn play" id="photoApply" value="apply" disabled>Add</button>
+    </div>
+  </form>
+</dialog>
+
+<script type="module">
+// Photo → formulas: Gemini through Firebase AI Logic on the site project (js/firebase-config.js).
+// Also brings in the site's Google login (header #acct). Without Firebase the synth still works; only Photo is off.
+const PROMPT = `You read math formulas from an image for a synth where x is time and y is frequency.
+Return every formula you find, in reading order, as plain math.js expressions of x (no "y =" or "f(x) =", no LaTeX).
+Rules:
+- The main variable (t, θ, n, …) becomes x. Keep other letters as they are (they become sliders).
+- Use * or implicit multiplication, ^ for powers, sqrt(), abs(), exp(), log() (natural), log10(), sin cos tan, pi, e.
+- Fractions as (a)/(b) with parentheses. Piecewise: {cond: value, cond: value, default}.
+- If a formula is an equation, solve it for y; skip it if that is impossible. Skip non-math text.
+- Copy the numbers exactly; do not simplify or invent anything. If there are no formulas return an empty list.`;
+const MODELS = ['gemini-3.6-flash', 'gemini-2.5-flash']; // ponytail: first one that exists wins; update when models retire
+try {
+  const site = await import('/js/auth.js');
+  if (site.enabled) {
+    const AI = await import('https://www.gstatic.com/firebasejs/13.1.0/firebase-ai.js');
+    const ai = AI.getAI(site.app);
+    const generationConfig = { responseMimeType: 'application/json',
+      responseSchema: AI.Schema.object({ properties: { formulas: AI.Schema.array({ items: AI.Schema.string() }) } }) };
+    window.fxReadFormulas = async (data, mimeType) => {
+      let err;
+      for (const model of MODELS) {
+        try {
+          const m = AI.getGenerativeModel(ai, { model, systemInstruction: PROMPT, generationConfig });
+          const r = await m.generateContent([{ inlineData: { data, mimeType } }, 'Read the formulas in this image.']);
+          return JSON.parse(r.response.text()).formulas;
+        } catch (e) { err = e; if (!/not.?found|404|not supported/i.test(e.message || '')) break; }
+      }
+      throw err;
+    };
+  }
+} catch (e) { console.warn('Photo reading unavailable:', e); }
+</script>
 
 <script>
 'use strict';
@@ -1365,6 +1441,92 @@ for (const id of ['xMin', 'xMax', 'yMin', 'yMax']) {
 }
 $('logBtn').onclick = () => { state.view.logY = !state.view.logY; syncViewUI(); };
 $('notesBtn').onclick = () => { state.view.notes = !state.view.notes; syncViewUI(); };
+
+/* ---------- photo → formulas ---------- */
+const dlg = $('photoDlg'), photoList = $('photoList'), photoStatus = $('photoStatus'), photoApply = $('photoApply');
+let photoReq = 0;
+function setPhotoStatus(text, err) { photoStatus.textContent = text; photoStatus.className = err ? 'error' : ''; }
+function syncPhotoApply() {
+  const n = [...photoList.children].filter(r => !r.dataset.err).length;
+  photoApply.disabled = !n;
+  photoApply.textContent = n ? `Add ${n} function${n > 1 ? 's' : ''}` : 'Add';
+}
+function addPhotoRow(src) {
+  const row = document.createElement('div');
+  row.className = 'prow-photo';
+  row.innerHTML = `<div class="track-head"><span class="ylab">y =</span>
+    <input class="expr" spellcheck="false" autocomplete="off" aria-label="Recognized function of x">
+    <button type="button" class="icon del" title="Remove" aria-label="Remove formula">×</button></div><div class="tex"></div>`;
+  const inp = row.querySelector('.expr'), tex = row.querySelector('.tex');
+  const check = () => {
+    try {
+      const c = compileExpr(inp.value);
+      delete row.dataset.err; tex.className = 'tex';
+      katex.render('y = ' + c.node.toTex({ parenthesis: 'auto', implicit: 'hide' }), tex, { throwOnError: false });
+    } catch (e) { row.dataset.err = 1; tex.className = 'tex error'; tex.textContent = e.message || String(e); }
+    inp.classList.toggle('err', !!row.dataset.err);
+    syncPhotoApply();
+  };
+  inp.value = src; inp.addEventListener('input', check);
+  row.querySelector('.del').onclick = () => { row.remove(); syncPhotoApply(); };
+  photoList.appendChild(row); check();
+}
+// Downscale to ≤1600px JPEG on white (keeps uploads small, transparent screenshots readable).
+async function imageData(file) {
+  try {
+    const bmp = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', .9);
+  } catch (e) { // formats the browser can't decode (e.g. HEIC): send as is
+    return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(file); });
+  }
+}
+async function readPhoto(file) {
+  if (!file || !/^image\//.test(file.type)) return;
+  const req = ++photoReq;
+  photoList.innerHTML = ''; syncPhotoApply();
+  if (!dlg.open) dlg.showModal();
+  if (file.size > 20e6) { $('photoImg').hidden = true; setPhotoStatus('Image is too large (max 20 MB).', true); return; }
+  const url = await imageData(file);
+  if (req !== photoReq) return;
+  $('photoImg').src = url; $('photoImg').hidden = false;
+  if (!window.fxReadFormulas) { setPhotoStatus('Photo reading is not available right now (Firebase AI did not load). You can still type formulas.', true); return; }
+  setPhotoStatus('Reading formulas…');
+  try {
+    const [head, data] = url.split(',');
+    const list = await window.fxReadFormulas(data, head.slice(5, head.indexOf(';')));
+    if (req !== photoReq) return;
+    const found = (Array.isArray(list) ? list : []).filter(f => typeof f === 'string' && f.trim()).slice(0, 12).map(f => f.trim().slice(0, 400));
+    found.forEach(addPhotoRow);
+    setPhotoStatus(found.length ? `Found ${found.length} formula${found.length > 1 ? 's' : ''}.` : 'No formulas found in this image.', !found.length);
+  } catch (e) {
+    if (req !== photoReq) return;
+    console.warn(e);
+    setPhotoStatus('Could not read the image: ' + ((e && e.message) || e), true);
+  }
+}
+dlg.addEventListener('close', () => {
+  photoReq++;
+  if (dlg.returnValue === 'apply')
+    [...photoList.children].filter(r => !r.dataset.err).forEach(r => addTrack({ src: r.querySelector('.expr').value }));
+  dlg.returnValue = '';
+});
+$('photoBtn').onclick = () => $('photoFile').click();
+$('camBtn').onclick = () => $('camFile').click();
+for (const id of ['photoFile', 'camFile']) $(id).onchange = e => { readPhoto(e.target.files[0]); e.target.value = ''; };
+const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
+document.addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); document.body.classList.add('dropping'); } });
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('dropping'); });
+document.addEventListener('drop', e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); document.body.classList.remove('dropping');
+  readPhoto([...e.dataTransfer.files].find(f => /^image\//.test(f.type)));
+});
+document.addEventListener('paste', e => {
+  const f = [...(e.clipboardData?.files || [])].find(f => /^image\//.test(f.type));
+  if (f) { e.preventDefault(); readPhoto(f); }
+});
 
 const presetSel = $('preset');
 presetSel.innerHTML = '<option value="">Load example…</option>' + PRESETS.map((p, i) => `<option value="${i}">${p.name}</option>`).join('');
