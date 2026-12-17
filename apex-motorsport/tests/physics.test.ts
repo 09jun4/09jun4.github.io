@@ -2,9 +2,9 @@
 // car class, not measured data: they catch regressions and broken physics.
 import { describe, expect, test } from 'vitest';
 import { rig, run } from './harness';
-import { gtMidV8 } from '../src/vehicles/data/gt-mid-v8';
-import { streetFr90s } from '../src/vehicles/data/street-fr-90s';
-import { dragAwdSedan } from '../src/vehicles/data/drag-awd-sedan';
+import { gtMidV8 } from './fixtures/gt-mid-v8';
+import { streetFr90s } from './fixtures/street-fr-90s';
+import { dragAwdSedan } from './fixtures/drag-awd-sedan';
 import type { VehicleSpec } from '../src/vehicles/types';
 import { SURFACES } from '../src/physics/PhysicsWorld';
 

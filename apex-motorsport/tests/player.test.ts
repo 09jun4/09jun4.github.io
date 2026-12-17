@@ -62,7 +62,7 @@ export async function drive(trackId: string, carId: string, maxT = 240, seed = 1
 }
 
 describe('arcade: a full-throttle player who brakes before corners stays on the track', () => {
-  for (const id of [...CIRCUIT_DEFS.map((d) => d.id), 'city']) for (const carId of ['gt-mid-v8', 'street-lwb-sedan']) {
+  for (const id of [...CIRCUIT_DEFS.map((d) => d.id), 'city']) for (const carId of ['gt-mid-v8', 'street-light-fr']) {
     test(`${id} · ${carId}`, async () => {
       const r = await drive(id, carId);
       console.log(`${id} ${carId}: lap ${r.t.toFixed(1)} s, off track ${r.offT.toFixed(1)} s, max ${r.maxD.toFixed(1)} m from centre (half width ${r.hw}), braking ${r.brakeT.toFixed(1)} s`);

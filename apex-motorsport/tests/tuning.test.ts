@@ -2,9 +2,9 @@
 // the car actually drives, in the direction a real car would.
 import { describe, expect, test } from 'vitest';
 import { rig, run } from './harness';
-import { gtMidV8 } from '../src/vehicles/data/gt-mid-v8';
-import { streetFr90s } from '../src/vehicles/data/street-fr-90s';
-import { dragAwdSedan } from '../src/vehicles/data/drag-awd-sedan';
+import { gtMidV8 } from './fixtures/gt-mid-v8';
+import { streetFr90s } from './fixtures/street-fr-90s';
+import { dragAwdSedan } from './fixtures/drag-awd-sedan';
 import { applyParts, clampSetup, dyno, PART_IDS, setupFields, getField, type Parts } from '../src/tuning/Tuning';
 import { Engine, RPM } from '../src/physics/Powertrain';
 import { defaultSetup, type Setup, type VehicleSpec } from '../src/vehicles/types';

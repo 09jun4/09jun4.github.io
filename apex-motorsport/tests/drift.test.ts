@@ -2,7 +2,7 @@
 // has to support (power over, clutch kick, handbrake, countersteer, lift-off, feint).
 import { describe, expect, test } from 'vitest';
 import { rig, run } from './harness';
-import { streetFr90s as spec } from '../src/vehicles/data/street-fr-90s';
+import { streetFr90s as spec } from './fixtures/street-fr-90s';
 import { buildGarage, LEVEL } from '../src/tracks/Garage';
 import { angleFactor, lineFactor, proxFactor, speedFactor } from '../src/race/DriftRace';
 import type { VehiclePhysics } from '../src/physics/VehiclePhysics';

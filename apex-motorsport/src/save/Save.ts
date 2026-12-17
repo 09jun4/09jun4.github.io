@@ -2,7 +2,7 @@
 // First sign-in moves the guest progress into the account and empties the
 // guest slot; signing out returns to a (fresh) guest state.
 import type { Setup, VehicleSpec } from '../vehicles/types';
-import { VEHICLES, vehicleById } from '../vehicles';
+import { RENAMED, VEHICLES, vehicleById } from '../vehicles';
 import { applyParts, clampSetup, GRADES, PART_IDS, type PartId, type Parts } from '../tuning/Tuning';
 import { careerEvent, START_MONEY, STARTER_CAR, type CareerProgress } from '../career/Career';
 import type { CameraMode } from '../render/CameraRig';
@@ -80,7 +80,7 @@ export function sanitize(raw: unknown): SaveData {
   const d = defaultSave();
   if (!raw || typeof raw !== 'object') return d;
   const r = raw as Partial<SaveData>;
-  if (typeof r.carId === 'string' && r.carId.length < 40) d.carId = r.carId;
+  if (typeof r.carId === 'string' && r.carId.length < 40) d.carId = RENAMED[r.carId] ?? r.carId;
   if (r.settings && typeof r.settings === 'object') {
     const s = r.settings as Partial<Settings>;
     for (const k of ['abs', 'tcs', 'esc', 'autoShift', 'autoClutch', 'steeringAssist', 'xray', 'guide'] as const) if (typeof s[k] === 'boolean') d.settings[k] = s[k]!;
@@ -129,10 +129,11 @@ export function sanitize(raw: unknown): SaveData {
   if (typeof r.money === 'number' && isFinite(r.money) && r.money >= 0 && r.money < 1e9) d.money = Math.round(r.money);
   const ids = new Set(VEHICLES.map((v) => v.id));
   const own = legacy ? [STARTER_CAR, ...Object.keys(d.parts), ...Object.keys(d.records)] : (r.owned as unknown[]);
-  d.owned = [...new Set(own.filter((x): x is string => typeof x === 'string' && ids.has(x)))];
+  d.owned = [...new Set(own.map((x) => (typeof x === 'string' ? RENAMED[x] ?? x : x)).filter((x): x is string => typeof x === 'string' && ids.has(x)))];
   if (!d.owned.length) d.owned = [STARTER_CAR];
   for (const v of VEHICLES) {
-    const b = obj(obj(r.bought)[v.id]), out: Parts = {};
+    const old = Object.keys(RENAMED).find((k) => RENAMED[k] === v.id && obj(r.bought)[k]); // parts bought for a replaced car carry over
+    const b = obj(obj(r.bought)[v.id] ?? (old && obj(r.bought)[old])), out: Parts = {};
     for (const k of PART_IDS) if (Number.isInteger(b[k]) && (b[k] as number) >= 1 && (b[k] as number) <= 4) out[k] = b[k] as number;
     for (const [k, g] of Object.entries(d.parts[v.id] ?? {})) out[k as PartId] = Math.max(out[k as PartId] ?? 0, g ?? 0); // fitted = owned
     if (Object.keys(out).length) d.bought[v.id] = out;

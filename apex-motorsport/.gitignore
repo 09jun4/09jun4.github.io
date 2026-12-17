@@ -1,3 +1,5 @@
 node_modules/
 dist/
 tests/shots/
+tools/blender/v2/out/
+__pycache__/

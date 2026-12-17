@@ -7,7 +7,7 @@ import type { Category, VehicleSpec } from '../vehicles/types';
 import { dyno, type PartId } from '../tuning/Tuning';
 
 export const START_MONEY = 10000;
-export const STARTER_CAR = 'street-fr-90s';
+export const STARTER_CAR = 'street-light-fr';
 export const REPEAT_PAY = 0.5; // an event already on the podium pays half
 
 /** Car price from its stock power (street ~25k, GT ~70k, Pro Mod ~470k), to 500. */

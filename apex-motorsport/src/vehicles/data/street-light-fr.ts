@@ -1,33 +1,33 @@
-// STREET 3 — modern light FR: 2.4L flat-four NA (low bonnet, low CG), 1290 kg, deliberately
-// modest touring tyres. Not much power and not much grip, so it slides early and gently at
-// legal-ish speeds: the friendliest car for learning car control. Plausible class estimates.
+// STREET 3 — mid-80s light FR hatchback (model c11): 1.6L twin-cam 16-valve four revving to 7600,
+// 1020 kg, 5-speed, skinny 14-inch touring tyres and a live rear axle. Slow in a straight line but
+// it slides early, gently and on cue: the car to learn drifting in. Class estimates.
 import type { VehicleSpec } from '../types';
 import { TIRE } from './tires';
 
 export const streetLightFr: VehicleSpec = {
-  id: 'street-light-fr', name: 'Fennec S', maker: 'Aster', category: 'street',
-  blurb: '현대식 경량 FR · 2.4L 수평대향 4기통 자연흡기, 1290kg. 힘도 그립도 적당해서 낮은 속도에서 일찍, 부드럽게 미끄러져요 — 차 다루기를 배우기 가장 좋은 차.',
-  mass: 1290, frontWeight: 0.53, wheelbase: 2.575, trackFront: 1.52, trackRear: 1.55, cgHeight: 0.46, gyration: [0.58, 1.08, 1.12],
-  body: { length: 4.27, width: 1.78, height: 1.31, color: 0x1aa3d9, style: 'coupe' },
+  id: 'street-light-fr', name: 'Sprint 16V', maker: 'Hachi', category: 'street',
+  blurb: '80년대 FR 해치백 · 1.6L 트윈캠 16밸브, 7600rpm, 1020kg, 약 130마력. 직선은 느리지만 가는 타이어로 일찍, 부드럽게 미끄러져서 드리프트를 배우기 가장 좋아요.',
+  mass: 1020, frontWeight: 0.53, wheelbase: 2.4, trackFront: 1.355, trackRear: 1.345, cgHeight: 0.5, gyration: [0.55, 1.0, 1.04],
+  body: { length: 4.21, width: 1.63, height: 1.335, color: 0xd6d8db, style: 'hatch' },
   engine: {
-    label: '2.4L Flat-4 NA', cylinders: 4, firing: 'boxer',
-    torqueCurve: [[800, 170], [1500, 200], [2500, 225], [3700, 250], [4500, 245], [5500, 240], [6500, 232], [7000, 220], [7500, 195]],
-    idleRpm: 800, redline: 7400, limiter: 7500, inertia: 0.13, friction: 17, engineBrake: 60, throttleLag: 0.05,
+    label: '1.6L I4 Twin-Cam 16V', cylinders: 4, firing: 'inline',
+    torqueCurve: [[800, 95], [1500, 110], [2500, 122], [3500, 133], [4500, 143], [5200, 149], [6000, 146], [6600, 140], [7200, 125], [7600, 112]],
+    idleRpm: 850, redline: 7600, limiter: 7800, inertia: 0.08, friction: 12, engineBrake: 45, throttleLag: 0.04,
   },
-  gearbox: { ratios: [3.63, 2.19, 1.54, 1.21, 1.0, 0.77], reverse: 3.44, final: 4.1, shiftTime: 0.26, efficiency: 0.89, shaftInertia: 0.04 },
-  clutchTorque: 420,
-  drive: { layout: 'RWD', rear: { type: 'lsd', preload: 30, accelLock: 0.35, decelLock: 0.2 } },
+  gearbox: { ratios: [3.587, 2.022, 1.384, 1.0, 0.861], reverse: 3.484, final: 4.3, shiftTime: 0.24, efficiency: 0.9, shaftInertia: 0.04 },
+  clutchTorque: 300,
+  drive: { layout: 'RWD', rear: { type: 'lsd', preload: 20, accelLock: 0.35, decelLock: 0.2 } },
   front: {
-    tire: { ...TIRE.street, radius: 0.317, width: 0.215, inertia: 1.0, nominalLoad: 3300 },
-    spring: 40000, bump: 2400, rebound: 4000, damperKnee: 0.15, travel: 0.13, bumpStop: 0.03, arb: 16000,
-    camber: -1.0, toe: 0, rollCenter: 0.05, camberComp: 0.4, brakeTorque: 1900,
+    tire: { ...TIRE.street, radius: 0.289, width: 0.185, inertia: 0.8, nominalLoad: 2700 },
+    spring: 32000, bump: 2000, rebound: 3400, damperKnee: 0.15, travel: 0.14, bumpStop: 0.03, arb: 14000,
+    camber: -0.8, toe: 0, rollCenter: 0.05, camberComp: 0.4, brakeTorque: 1500,
   },
   rear: {
-    tire: { ...TIRE.street, radius: 0.317, width: 0.215, inertia: 1.0, nominalLoad: 3000 },
-    spring: 38000, bump: 2300, rebound: 3800, damperKnee: 0.15, travel: 0.13, bumpStop: 0.03, arb: 8000,
-    camber: -1.2, toe: 0.1, rollCenter: 0.1, camberComp: 0.5, brakeTorque: 1200,
+    tire: { ...TIRE.street, radius: 0.289, width: 0.185, inertia: 0.8, nominalLoad: 2300 },
+    spring: 26000, bump: 1800, rebound: 3000, damperKnee: 0.15, travel: 0.14, bumpStop: 0.03, arb: 6000,
+    camber: 0, toe: 0, rollCenter: 0.2, camberComp: 0.9, brakeTorque: 700,
   },
-  aero: { cdA: 0.6, clAFront: -0.04, clARear: -0.02, wingAngle: 0, wingRange: [0, 0], wingClPerDeg: 0.02, wingCdPerDeg: 0.005, refRideHeight: 0.13, rideSens: 0.5 },
-  steering: { ratio: 13.5, wheelLock: 450, maxAngle: 38, ackermann: 0.4, caster: 6 },
-  brakeBias: 0.63, handbrakeTorque: 1300,
+  aero: { cdA: 0.62, clAFront: -0.05, clARear: -0.02, wingAngle: 0, wingRange: [0, 0], wingClPerDeg: 0.01, wingCdPerDeg: 0.004, refRideHeight: 0.14, rideSens: 0.3 },
+  steering: { ratio: 18, wheelLock: 630, maxAngle: 38, ackermann: 0.3, caster: 4 },
+  brakeBias: 0.65, handbrakeTorque: 1000,
 };

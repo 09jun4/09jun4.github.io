@@ -1,9 +1,9 @@
-// The 15-car line-up (Phase 5): every car is sane on its own, sits in its class band, and each
+// The 14-car line-up: every car is sane on its own, sits in its class band, and each
 // one's defining trait actually shows up in the physics (not just in its blurb).
 // Bands are plausibility ranges for the class, not data for any real car.
 import { describe, expect, test } from 'vitest';
 import { rig, run } from './harness';
-import { VEHICLES, vehicleById } from '../src/vehicles';
+import { RENAMED, VEHICLES, vehicleById } from '../src/vehicles';
 import type { VehicleSpec } from '../src/vehicles/types';
 
 const byClass = (c: VehicleSpec['category']) => VEHICLES.filter((v) => v.category === c);
@@ -39,11 +39,15 @@ async function skidpad(spec: VehicleSpec, R = 40) {
 }
 
 describe('line-up', () => {
-  test('15 cars, 5 per class, unique ids and names', () => {
-    expect(VEHICLES).toHaveLength(15);
-    for (const c of ['gt', 'drag', 'street'] as const) expect(byClass(c)).toHaveLength(5);
-    expect(new Set(VEHICLES.map((v) => v.id)).size).toBe(15);
-    expect(new Set(VEHICLES.map((v) => `${v.maker} ${v.name}`)).size).toBe(15);
+  test('14 cars (6 GT, 4 drag, 4 street), unique ids and names', () => {
+    expect(VEHICLES).toHaveLength(14);
+    expect([byClass('gt').length, byClass('drag').length, byClass('street').length]).toEqual([6, 4, 4]);
+    expect(new Set(VEHICLES.map((v) => v.id)).size).toBe(14);
+    expect(new Set(VEHICLES.map((v) => `${v.maker} ${v.name}`)).size).toBe(14);
+  });
+
+  test('replaced cars resolve to their successors', () => {
+    for (const [old, now] of Object.entries(RENAMED)) expect(vehicleById(old).id).toBe(now);
   });
 
   test.each(VEHICLES)('$id idles and stays parked', async (spec) => {
@@ -55,16 +59,17 @@ describe('line-up', () => {
 });
 
 describe('class bands', () => {
-  test('0–100 km/h (TCS on): GT 3.0–6.5 s, drag under 6.5 s, street 4.5–9 s; the Pro Mod runs the quarter mile under 8.5 s', async () => {
+  test('0–100 km/h (TCS on): GT 2.5–6.5 s, drag under 6.5 s, street 4.5–10 s; the SC V8 runs the quickest quarter of the drag cars', async () => {
     const res: Record<string, { t100: number; quarter: number }> = {};
     for (const v of VEHICLES) res[v.id] = await zeroTo(v);
-    for (const v of byClass('gt')) { expect(res[v.id].t100).toBeGreaterThan(3.0); expect(res[v.id].t100).toBeLessThan(6.5); }
+    for (const v of byClass('gt')) { expect(res[v.id].t100).toBeGreaterThan(2.5); expect(res[v.id].t100).toBeLessThan(6.5); }
     for (const v of byClass('drag')) expect(res[v.id].t100).toBeLessThan(6.5);
-    for (const v of byClass('street')) { expect(res[v.id].t100).toBeGreaterThan(4.5); expect(res[v.id].t100).toBeLessThan(9); }
-    const pm = res['drag-pro-mod'].quarter;
-    expect(pm).toBeGreaterThan(0);
-    expect(pm).toBeLessThan(8.5);
-    for (const v of VEHICLES) if (v.id !== 'drag-pro-mod') expect(res[v.id].quarter).toBeGreaterThan(pm + 1.5);
+    for (const v of byClass('street')) { expect(res[v.id].t100).toBeGreaterThan(4.5); expect(res[v.id].t100).toBeLessThan(10); }
+    const sc = res['drag-sc-v8'].quarter;
+    expect(sc).toBeGreaterThan(0);
+    for (const v of byClass('drag')) if (v.id !== 'drag-sc-v8') expect(res[v.id].quarter).toBeGreaterThan(sc);
+    // the hypercars out-run everything else over the quarter
+    for (const v of VEHICLES) if (!['gt-hyper-v8', 'gt-hyper-w16'].includes(v.id)) expect(res[v.id].quarter).toBeGreaterThan(Math.max(res['gt-hyper-v8'].quarter, res['gt-hyper-w16'].quarter));
   }, 120000);
 
   test('skidpad: every GT out-corners every street car', async () => {
@@ -77,46 +82,38 @@ describe('class bands', () => {
 });
 
 describe('character', () => {
-  test('FWD hatch: a full-throttle launch slips the fronts past peak, never the rears', async () => {
-    const { pw, car } = await rig(vehicleById('drag-fwd-hatch'));
-    run(pw, 1);
-    car.input.throttle = 1;
-    let front = 0, rear = 0;
-    run(pw, 1.5, () => { front = Math.max(front, car.tel.kappa[0], car.tel.kappa[1]); rear = Math.max(rear, car.tel.kappa[2], car.tel.kappa[3]); });
-    expect(front).toBeGreaterThan(0.06); // radial street tyres peak near κ 0.08
-    expect(rear).toBeLessThan(0.02);
+  test('AWD Raijin: a full-throttle launch drives the fronts too; the RWD Kaze never does', async () => {
+    const frontSlip = async (v: VehicleSpec) => {
+      const { pw, car } = await rig(v);
+      run(pw, 1);
+      car.input.throttle = 1;
+      let front = 0;
+      run(pw, 1.5, () => { front = Math.max(front, car.tel.kappa[0], car.tel.kappa[1]); });
+      return front;
+    };
+    expect(await frontSlip(vehicleById('street-awd-i6'))).toBeGreaterThan(0.01);
+    expect(await frontSlip(vehicleById('street-fr-90s'))).toBeLessThan(0.005);
   });
 
-  test('rear-engine Tessera carries the most weight on its rear axle at rest', async () => {
+  test('rear-engine Kessler carries the most weight on its rear axle at rest', async () => {
     const rearShare = async (v: VehicleSpec) => {
       const { pw, car } = await rig(v);
       run(pw, 2);
       const l = car.tel.load;
       return (l[2] + l[3]) / (l[0] + l[1] + l[2] + l[3]);
     };
-    const tess = await rearShare(vehicleById('gt-rear-flat6'));
-    for (const v of VEHICLES) if (v.id !== 'gt-rear-flat6') expect(tess).toBeGreaterThan(await rearShare(v));
+    const k = await rearShare(vehicleById('gt-rear-flat6'));
+    for (const v of VEHICLES) if (v.id !== 'gt-rear-flat6') expect(k).toBeGreaterThan(await rearShare(v));
   }, 60000);
 
-  test('long-wheelbase Baron is the slowest street car to answer a steering step (yaw inertia)', async () => {
-    const response = async (v: VehicleSpec) => {
-      const { pw, car } = await rig(v, { settings: { tcs: true } });
-      run(pw, 1);
-      car.input.throttle = 1;
-      run(pw, 20, () => car.speedKmh > 80);
-      car.input.throttle = 0.35;
-      run(pw, 1);
-      car.input.steer = 0.06;
-      const rates: number[] = [];
-      run(pw, 2, () => { rates.push(Math.abs(car.tel.yawRate)); });
-      const final = rates[rates.length - 1];
-      return rates.findIndex((r) => r > 0.9 * final) / 120; // s to 90% of the settled yaw rate
-    };
-    const baron = await response(vehicleById('street-lwb-sedan'));
-    for (const v of byClass('street')) if (v.id !== 'street-lwb-sedan') expect(baron).toBeGreaterThan(await response(v));
+  test('light Hachi is the lightest and slowest-accelerating street car', async () => {
+    const h = vehicleById('street-light-fr');
+    for (const v of byClass('street')) if (v !== h) expect(h.mass).toBeLessThan(v.mass);
+    const th = (await zeroTo(h)).t100;
+    for (const v of byClass('street')) if (v !== h) expect(th).toBeGreaterThan((await zeroTo(v)).t100);
   }, 60000);
 
-  test('rotary RZ-7 revs up fastest in neutral (lightest rotating mass for its torque)', async () => {
+  test('rotary FX-2R revs up fastest in neutral (lightest rotating mass for its torque)', async () => {
     const revRate = async (v: VehicleSpec) => {
       const { pw, car } = await rig(v);
       car.settings.autoClutch = false;
