@@ -346,7 +346,7 @@ export class VehiclePhysics {
       if (i < 2) aF += Math.abs(c.alpha) / 2; else aR += Math.abs(c.alpha) / 2;
     }
     const pk = (s.front.tire.peakAngle * Math.PI) / 180;
-    t.balance = Math.abs(vF) < 5 ? 'neutral' : aF > pk * 1.15 && aF > aR * 1.3 ? 'under' : aR > pk * 1.15 && aR > aF * 1.2 ? 'over' : 'neutral';
+    t.balance = ARCADE || Math.abs(vF) < 5 ? 'neutral' : aF > pk * 1.15 && aF > aR * 1.3 ? 'under' : aR > pk * 1.15 && aR > aF * 1.2 ? 'over' : 'neutral';
     this.m.shiftCd = Math.max(0, (this.m.shiftCd ?? 0) - this.world.dt);
   }
 

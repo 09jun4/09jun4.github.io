@@ -2,6 +2,7 @@
 // The optional steering assist only shapes the *input* (rate and speed-scaled
 // lock) so a keyboard can't snap to full lock at 200 km/h; physics is unchanged.
 import type { DriverInput, VehiclePhysics } from '../physics/VehiclePhysics';
+import { ARCADE } from '../physics/DriftModel';
 
 export interface TouchState {
   steer: number | null; // −1..1 while a finger is on the wheel area (or the gyro is on)
@@ -92,7 +93,7 @@ export class Input {
     let lim = 1;
     // handbrake / drifting: full lock and a quicker hand (the drift turns harder than grip)
     const drift = this.held('handbrake') || this.touch.handbrake || car.m.drifting === 1;
-    if (this.steeringAssist && v > 8 && !drift) {
+    if (this.steeringAssist && !ARCADE && v > 8 && !drift) { // arcade physics already scales full lock to the grip
       // road-wheel angle that uses the available grip on this car + a peak slip margin
       const full = (s.steering.wheelLock / car.setup.steeringRatio) * (Math.PI / 180);
       const need = (s.wheelbase * s.front.tire.mu * 9.81) / (v * v) + ((s.front.tire.peakAngle * 1.3) * Math.PI) / 180;

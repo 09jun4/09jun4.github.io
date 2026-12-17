@@ -9,11 +9,14 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export type SteerMode = 'slider' | 'buttons' | 'gyro';
 const GAS_RAMP = 0.4; // s from touch to full throttle
 const GAS_MIN = 0.12; // a tap still does something
+const DEAD = 5; // ° of gyro tilt read as straight ahead (a hand is never level)
 
 export class TouchControls {
   readonly root = document.createElement('div');
-  private gyroSens = 30; // degrees of tilt for full lock
+  private gyroSens = 50; // degrees of tilt for full lock
   private gyroZero: number | null = null;
+  private gyroA = 0; // smoothed tilt (°)
+  private gyroT = 0;
   private gyroOn = false;
   private rot = 0; // degrees the 3D view is turned back by (gyro: keeps the horizon level)
 
@@ -98,15 +101,20 @@ export class TouchControls {
       const g = e.accelerationIncludingGravity;
       if (!g || g.x === null || g.y === null) return;
       const a = Math.atan2(g.x, g.y) * (180 / Math.PI);
-      if (this.gyroZero === null) this.gyroZero = a;
-      let d = a - this.gyroZero;
-      d = ((d + 540) % 360) - 180;
-      const v = Math.max(-1, Math.min(1, d / this.gyroSens));
+      if (this.gyroZero === null) { this.gyroZero = a; this.gyroA = 0; }
+      const raw = ((a - this.gyroZero + 540) % 360) - 180;
+      // hands shake: ~0.15 s smoothing, ±5° around level is straight ahead, then a gentle curve
+      // (small tilts steer a little, the last part of the range a lot) up to full lock at gyroSens
+      const now = e.timeStamp || performance.now(), dt = Math.min(0.1, Math.max(0, (now - this.gyroT) / 1000));
+      this.gyroT = now;
+      this.gyroA += (raw - this.gyroA) * (1 - Math.exp(-dt / 0.15));
+      const d = this.gyroA, x = Math.min(1, Math.max(0, Math.abs(d) - DEAD) / (this.gyroSens - DEAD));
+      const v = Math.sign(d) * x ** 1.3;
       input.touch.steer = v; // tilt clockwise (right) = negative = steer right
       tilt.style.transform = `translateX(${-v * 60}px)`;
       // 3D view turned back by the tilt (smoothed); no zoom: the drawn area is larger instead.
       // A clockwise tilt gives d < 0, and CSS rotate(d) then turns the picture anticlockwise.
-      this.rot += (clamp(d, -60, 60) - this.rot) * 0.2;
+      this.rot = clamp(d, -60, 60);
       this.level(`rotate(${this.rot.toFixed(2)}deg)`); // the renderer draws a larger area meanwhile (same scale)
     });
 

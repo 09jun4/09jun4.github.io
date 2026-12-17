@@ -63,7 +63,7 @@ export const defaultSave = (): SaveData => ({
   settings: {
     abs: true, tcs: true, esc: true, autoShift: true, autoClutch: true, steeringAssist: true, xray: true,
     hz: 120, quality: mobile ? 'low' : 'high', volume: 0.7, camera: 'chase', touch: 'auto', aiCount: 3, aiLevel: 'intermediate',
-    event: 'practice', circuit: 'gt-coast', laps: 2, launchControl: false, steerMode: 'slider', gyroSens: 30, guide: true,
+    event: 'practice', circuit: 'gt-coast', laps: 2, launchControl: false, steerMode: 'slider', gyroSens: 50, guide: true,
   },
   setups: {},
   parts: {},
@@ -96,7 +96,8 @@ export function sanitize(raw: unknown): SaveData {
     if (s.laps === 2 || s.laps === 3) d.settings.laps = s.laps;
     if (typeof s.launchControl === 'boolean') d.settings.launchControl = s.launchControl;
     if (['slider', 'buttons', 'gyro'].includes(s.steerMode as string)) d.settings.steerMode = s.steerMode!;
-    if (typeof s.gyroSens === 'number' && s.gyroSens >= 10 && s.gyroSens <= 60) d.settings.gyroSens = s.gyroSens;
+    // 30 was the old default (too twitchy): it moves to the new one
+    if (typeof s.gyroSens === 'number' && s.gyroSens >= 10 && s.gyroSens <= 60 && s.gyroSens !== 30) d.settings.gyroSens = s.gyroSens;
   }
   // parts and setups only for known cars; setups clamped to what the fitted parts allow
   const obj = (o: unknown) => (o && typeof o === 'object' ? (o as Record<string, unknown>) : {});

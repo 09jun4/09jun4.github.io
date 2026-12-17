@@ -6,6 +6,7 @@ import type { Steppable } from '../physics/PhysicsWorld';
 import type { VehiclePhysics } from '../physics/VehiclePhysics';
 import { rotate, set, v3 } from '../physics/math';
 import { speedProfile, type RacingLine } from './RacingLine';
+import { gripLock } from '../physics/DriftModel';
 
 export const DIFFICULTIES = ['beginner', 'intermediate', 'advanced', 'expert'] as const;
 export type Difficulty = (typeof DIFFICULTIES)[number];
@@ -122,8 +123,9 @@ export function pursuit(car: VehiclePhysics, x: number, z: number, rD: number, b
 }
 
 /** Road-wheel angle → steering input −1..1 for this car's ratio and lock. */
+/** input for a road-wheel angle: the drift/arcade model scales full input to the grip lock at this speed */
 export const wheelCmd = (car: VehiclePhysics, delta: number) =>
-  Math.max(-1, Math.min(1, ((delta * 180) / Math.PI) * car.setup.steeringRatio / car.spec.steering.wheelLock));
+  Math.max(-1, Math.min(1, car.model === 'drift' ? delta / gripLock(car) : ((delta * 180) / Math.PI) * car.setup.steeringRatio / car.spec.steering.wheelLock));
 
 export class AIDriver implements Steppable {
   active = false;

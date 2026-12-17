@@ -214,7 +214,7 @@ export class Menu {
       <label>카메라 <select data-set="camera">${CAMERA_MODES.map((m) => `<option value="${m}" ${s.camera === m ? 'selected' : ''}>${CAMERA_LABEL[m]}</option>`).join('')}</select></label>
       <label>터치 조작 <select data-set="touch"><option value="auto" ${s.touch === 'auto' ? 'selected' : ''}>자동</option><option value="on" ${s.touch === 'on' ? 'selected' : ''}>켜기</option><option value="off" ${s.touch === 'off' ? 'selected' : ''}>끄기</option></select></label>
       <label>터치 조향 <select data-set="steerMode"><option value="slider" ${s.steerMode === 'slider' ? 'selected' : ''}>슬라이드</option><option value="buttons" ${s.steerMode === 'buttons' ? 'selected' : ''}>버튼 (◀ ▶)</option><option value="gyro" ${s.steerMode === 'gyro' ? 'selected' : ''}>자이로 (기울이기)</option></select></label>
-      ${s.steerMode === 'gyro' ? `<label>자이로 감도 <input type="range" min="10" max="60" step="5" value="${70 - s.gyroSens}" data-set="gyroSens" aria-label="자이로 감도: 오른쪽일수록 조금만 기울여도 많이 꺾여요"><small class="dim">${s.gyroSens}° 기울이면 끝까지</small></label>` : ''}
+      ${s.steerMode === 'gyro' ? `<label>자이로 감도 <input type="range" min="10" max="60" step="5" value="${70 - s.gyroSens}" data-set="gyroSens" aria-label="자이로 감도: 오른쪽일수록 조금만 기울여도 많이 꺾여요"><small class="dim">±5°는 직진, ${s.gyroSens}° 기울이면 끝까지</small></label>` : ''}
       <label>볼륨 <input type="range" min="0" max="1" step="0.05" value="${s.volume}" data-set="volume"></label>
     </div>`;
   }

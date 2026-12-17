@@ -32,7 +32,9 @@ export const ARCADE = true;
 export const ARCADE_TORQUE = 2;
 const A = ARCADE
   ? {
-      TORQUE_BOOST: ARCADE_TORQUE, STEER_GRIP_TARGET: 1.15, DRIFT_MIN_SPEED: 5,
+      // grip: ~2.4 g in corners, the wheel follows the input in proportion to that limit (no under/oversteer);
+      // brakes: 100→0 km/h in ~1.2 s
+      TORQUE_BOOST: ARCADE_TORQUE, STEER_GRIP_TARGET: 2.2, MAX_BRAKE_DECEL: 28, STEER_RESPONSE_RATE: 14, DRIFT_MIN_SPEED: 5,
       // handbrake drift: turns the path ~3× harder (90° in 1 s at 95 km/h) than grip steering, the lock builds up
       DRIFT_STEER_START: 0.9, DRIFT_STEER_RATE: 4, DRIFT_STEER_RETURN: 4, DRIFT_TURN_ACCEL: 3.1, DRIFT_MAX_TURN_RATE: 3, DRIFT_MAX_SLIP_ANGLE: 0.5,
       SLIDE_ALIGN_RATE: 9, // let go of the steering and the nose snaps back onto the path
@@ -51,6 +53,13 @@ export function driftTurnAccel(car: VehiclePhysics) {
   const s = car.spec, surf = car.corners[2].surface.mu;
   const mu = P.GRIP * clamp((s.rear.tire.mu * (s.rear.tire.latMu ?? 1)) / 1.12, 0.8, 1.15) * (surf >= 0.9 ? 1 : surf);
   return P.DRIFT_TURN_ACCEL * mu * G;
+}
+
+/** Grip-mode road-wheel angle at full input (rad) at forward speed vf: the lock, or less where the grip runs out */
+export function gripLock(car: VehiclePhysics, vf = car.tel.speed) {
+  const s = car.spec, mu = driftTurnAccel(car) / (P.DRIFT_TURN_ACCEL * G);
+  const lock = Math.min(P.MAX_STEER, (s.steering.wheelLock / car.setup.steeringRatio) * (Math.PI / 180));
+  return Math.abs(vf) > 0.1 ? Math.min(lock, Math.atan((s.wheelbase * P.STEER_GRIP_TARGET * mu * G) / (vf * vf))) : lock;
 }
 
 export function driftStep(car: VehiclePhysics, dt: number) {
@@ -131,8 +140,7 @@ export function driftStep(car: VehiclePhysics, dt: number) {
   M.steer = steer;
 
   const slip = speed > 0.5 ? Math.atan2(-vl, Math.max(vf, 0.01)) : 0;
-  const maxSteer = Math.min(P.MAX_STEER, (s.steering.wheelLock / car.setup.steeringRatio) * (Math.PI / 180));
-  let yaw: number, lim = maxSteer;
+  let yaw: number, lim = gripLock(car, vf);
   if (drifting) {
     // the engine drives the car along its path (the nose points away from it, the push doesn't)
     const sp = Math.max(0, Math.hypot(vf0, vl) + (vf - vf0));
@@ -146,12 +154,8 @@ export function driftStep(car: VehiclePhysics, dt: number) {
     car.vz = -wx * sn + wz * c;
     yaw = turn + (steer * P.DRIFT_MAX_SLIP_ANGLE - slip) * P.DRIFT_YAW_GAIN;
   } else {
-    if (Math.abs(vf) > 0.1) lim = Math.min(lim, Math.atan((s.wheelbase * P.STEER_GRIP_TARGET * mu * G) / (vf * vf)));
-    // arcade: the wheel angle follows the input up to the grip limit (no push-wide understeer);
-    // realistic: the input scales into the limit
-    const ang = ARCADE ? clamp(steer * maxSteer, -lim, lim) : steer * lim;
+    const ang = steer * lim; // full input = the grip limit at this speed: proportional at any speed
     yaw = (vf / s.wheelbase) * Math.tan(ang);
-    lim = ARCADE ? Math.abs(ang) / Math.max(Math.abs(steer), 1e-3) : lim; // wheel visuals below
     const ex = Math.abs(slip) - P.SLIDE_ALIGN_DEADBAND;
     if (ex > 0 && vf > 0) yaw -= Math.sign(slip) * ex * P.SLIDE_ALIGN_RATE;
     const st = P.LATERAL_GRIP * mu * G * dt * (ARCADE ? 2.5 : 1);

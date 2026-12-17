@@ -84,7 +84,7 @@ describe('GT AI', () => {
     log(`hairpin: ${vTop.toFixed(0)} km/h, brakes at ${(982 - brakeAt).toFixed(0)} m before the entry, slowest ${vMin.toFixed(0)} km/h`);
     expect(982 - brakeAt).toBeGreaterThan(90); // from > 250 km/h a GT needs the 100 m board or earlier
     expect(982 - brakeAt).toBeLessThan(360); // arcade torque ×2: ~300 km/h on the straight, so it brakes earlier
-    expect(vMin).toBeLessThan(75);
+    expect(vMin).toBeLessThan(95); // arcade grip ~2.4 g: the hairpin goes faster than on real tyres
   });
 
   test('overtakes a slower car without contact', async () => {
