@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>심야 편의점</title>
+<meta name="description" content="밤에 혼자 편의점을 지키며 평소와 달라진 것을 찾는 1인칭 공포 게임. 19세 이상.">
+<meta property="og:title" content="심야 편의점">
+<meta property="og:image" content="https://09jun4.github.io/assets/thumbs/night-store.jpg">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+html,body{margin:0;height:100%;background:#050608;color:#e8ece6;font:16px/1.5 system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+canvas{display:block;width:100%;height:100%;outline:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#load{position:fixed;inset:0;display:grid;place-content:center;gap:14px;text-align:center;padding:24px;background:#050608}
+#load h1{margin:0;font-size:36px;line-height:1.1}
+#load p{margin:0}
+progress{width:min(260px,70vw);height:8px;accent-color:#59bfd9;justify-self:center}
+button,#load a{min-height:48px;padding:0 22px;border:0;border-radius:8px;background:#59bfd9;color:#050608;font:700 17px system-ui,sans-serif;justify-self:center;display:inline-grid;place-items:center;text-decoration:none}
+#load a{background:none;color:#e8ece6;text-decoration:underline}
+#gate{display:grid;gap:14px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="unity-canvas" tabindex="-1" aria-label="심야 편의점 게임 화면"></canvas>
+<div id="load"><h1>심야 편의점</h1><p>19세 이상 이용가. 유혈, 신체 훼손, 깜짝 놀라는 연출이 있습니다.</p>
+<div id="gate">
+<div id="inapp" hidden><p>앱 안의 브라우저에서는 게임이 꺼질 수 있어요. 오른쪽 위 메뉴에서 외부 브라우저로 열거나, 주소를 복사해 Safari나 Chrome에 붙여넣으세요.</p><button type="button" id="copy">주소 복사</button></div>
+<p>처음 실행할 때 약 79MB를 받습니다. 와이파이를 권장합니다.</p>
+<button type="button" id="start">19세 이상입니다. 시작하기</button>
+<a href="/">나가기</a>
+</div>
+<p id="msg" role="status" hidden>매장 문을 여는 중입니다.</p><progress id="bar" max="1" value="0" aria-label="불러오는 중" hidden></progress></div>
+<script src="Build/BuildWeb.loader.js"></script>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const fail = e => { console.error(e); $("bar").hidden = true; $("msg").textContent = "게임을 불러오지 못했습니다. " + (e && e.message || e); };
+  $("unity-canvas").addEventListener("contextmenu", e => e.preventDefault());
+  // 받은 만큼 진행률을 보여주며 데이터 파일을 받는다
+  const SIZE = 59072719; let got = 0;
+  const grab = async u => {
+    const r = await fetch(u);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const parts = [], rd = r.body.getReader();
+    for (let c; !(c = await rd.read()).done;) { parts.push(c.value); got += c.value.length; $("bar").value = got / SIZE * .7; }
+    return new Blob(parts);
+  };
+  const boot = () => {
+  $("gate").hidden = true; $("msg").hidden = $("bar").hidden = false;
+  if (typeof createUnityInstance === "undefined") fail("실행 파일을 받을 수 없습니다.");
+  else Promise.all(["Build/night0.data", "Build/night1.data"].map(grab)).then(b => {
+    // 둘로 나눈 데이터를 합쳐 Unity 로더의 fetch에 바로 돌려준다
+    const all = new Blob(b), get = window.fetch;
+    window.fetch = (u, o) => String(u.url || u).endsWith("/game.data") ? Promise.resolve(new Response(all, { headers: { "Content-Length": all.size } })) : get(u, o);
+    return createUnityInstance($("unity-canvas"), {
+    dataUrl: "Build/game.data",
+    frameworkUrl: "Build/BuildWeb.framework.js",
+    codeUrl: "Build/BuildWeb.wasm",
+    streamingAssetsUrl: "StreamingAssets",
+    companyName: "NightStore", productName: "NightStore", productVersion: "1.0",
+    devicePixelRatio: Math.min(devicePixelRatio || 1, 2)
+  }, p => { $("bar").value = .7 + p * .3; });
+  }).then(() => { $("load").hidden = true; }).catch(fail);
+  };
+  $("start").onclick = boot;
+  $("inapp").hidden = !/Instagram|FBAN|FBAV|KAKAOTALK|NAVER\(inapp|Line\/|everytimeApp|DaumApps|wv\)/i.test(navigator.userAgent);
+  $("copy").onclick = () => navigator.clipboard.writeText(location.href).then(() => { $("copy").textContent = "복사했습니다"; }, () => { $("copy").textContent = location.host + location.pathname; });
+}
+</script>
+</body>
+</html>
