@@ -22,6 +22,23 @@ button:focus-visible,#load a:focus-visible{outline:3px solid #ffd133;outline-off
 #gate,#inapp{display:grid;justify-items:center;gap:12px}
 #turn{display:none;z-index:2}
 @media (orientation:portrait) and (pointer:coarse){#turn.on{display:grid}}
+dialog{border:0;border-radius:14px;padding:22px;width:min(440px,92vw);box-sizing:border-box;max-height:94dvh;overflow:auto;background:#15151f;color:inherit}
+dialog::backdrop{background:#08080fb0}
+dialog h2{margin:0 0 12px;font-size:26px;font-weight:900;color:#ffd133}
+dialog label{display:block;margin-bottom:6px}
+dialog input{box-sizing:border-box;width:100%;min-height:48px;padding:0 14px;border:2px solid #44445c;border-radius:8px;background:#08080f;color:inherit;font:inherit}
+dialog input:focus-visible{outline:3px solid #ffd133;outline-offset:1px}
+dialog button{width:100%;margin-top:12px}
+button:disabled{opacity:.45;cursor:default}
+button.quiet{background:#2b2b3d}
+#joinform{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:16px;align-items:end}
+#joinform label{grid-column:1/-1;margin:0}
+#joinform button{width:auto;margin:0}
+#code{text-transform:uppercase;letter-spacing:.2em}
+#neterr{min-height:1.5em;margin-top:10px;color:#ffd133}
+#finding{position:fixed;top:24%;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 14px;max-width:86vw;padding:8px 14px;border-radius:10px;background:#0d0d17e6}
+#finding button{min-height:44px;padding:0 16px;font-size:16px}
+#findcode{background:#ffd133;color:#08080f;letter-spacing:.2em;font-size:22px!important}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -30,12 +47,21 @@ button:focus-visible,#load a:focus-visible{outline:3px solid #ffd133;outline-off
 <div id="load"><h1>RAGDOLL FIGHTING <span>CHAMPIONSHIP</span></h1>
 <div id="gate">
 <div id="inapp" hidden><p>앱 안의 브라우저에서는 게임이 꺼질 수 있어요. 메뉴에서 외부 브라우저로 열거나, 주소를 복사해 Safari나 Chrome에 붙여넣으세요.</p><button type="button" id="copy">주소 복사</button></div>
-<p>휴대폰은 가로로 돌려서 화면 버튼으로, PC는 키보드나 패드로 플레이합니다.<br>처음 실행할 때 약 16MB를 받습니다.</p>
+<p>휴대폰은 가로로 돌려서 화면 버튼으로, PC는 키보드나 패드로 플레이합니다. 처음에는 튜토리얼부터 시작합니다.<br>처음 실행할 때 약 16MB를 받습니다.</p>
 <button type="button" id="start">START</button>
 <a href="/">나가기</a>
 </div>
 <p id="msg" role="status" hidden>경기장을 준비하는 중입니다.</p><progress id="bar" max="1" value="0" aria-label="불러오는 중" hidden></progress></div>
+<dialog id="net" aria-labelledby="nettitle"><h2 id="nettitle">ONLINE</h2>
+<label for="nick">닉네임</label><input id="nick" maxlength="12" autocomplete="off" placeholder="12자까지">
+<button type="button" id="quick">빠른 매칭</button>
+<button type="button" id="create" class="quiet">친구와 할 방 만들기</button>
+<form id="joinform"><label for="code">친구에게 받은 코드</label><input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="quiet">참가</button></form>
+<p id="neterr" role="status"></p>
+<button type="button" id="netclose" class="quiet">닫기</button></dialog>
+<div id="finding" role="status" hidden><span id="findmsg"></span><button type="button" id="findcode" title="눌러서 복사" hidden></button><button type="button" id="findcancel" class="quiet">취소</button></div>
 <div id="turn"><h1>↻</h1><p>휴대폰을 가로로 돌려주세요.</p></div>
+<script type="module" src="online.js"></script>
 <script src="Build/Web.loader.js"></script>
 <script>
 {
@@ -55,7 +81,7 @@ button:focus-visible,#load a:focus-visible{outline:3px solid #ffd133;outline-off
       companyName: "Ragdoll", productName: "Ragdoll Fighting Championship", productVersion: "0.1.0",
       devicePixelRatio: Math.min(devicePixelRatio || 1, touch ? 1.5 : 2)
     }, p => { $("bar").value = p; }).then(u => {
-      $("load").hidden = true; $("unity-canvas").focus();
+      $("load").hidden = true; $("unity-canvas").focus(); if (window.RFCNet) window.RFCNet.unity = u;
       const hidden = () => u.SendMessage("Match", "OnPageHidden", document.hidden ? 1 : 0);
       document.addEventListener("visibilitychange", hidden); if (document.hidden) hidden();
     }).catch(fail);
