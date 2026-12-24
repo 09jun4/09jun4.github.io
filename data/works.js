@@ -21,5 +21,4 @@ window.WORKS = [
   { title: 'APEX MOTORSPORT', url: '/apex-motorsport/', thumb: 'assets/thumbs/apex-motorsport.jpg', date: '2026-12-06', desc: '타이어·서스펜션·구동계를 직접 계산하는 3D 자동차 시뮬레이터 · 같은 물리로 달리는 AI 상대 · 드래그·GT·시티 스프린트·주차타워 드리프트 · 차 15대 (개발 중)' },
   { title: '심야 편의점', url: '/night-store/', thumb: 'assets/thumbs/night-store.jpg', date: '2026-12-23', desc: '밤 근무 중 평소와 달라진 것을 찾아내는 1인칭 공포 게임 · CCTV · 자정부터 6시까지 (19세 이상)' },
   { title: 'Ragdoll Fighting Championship', url: '/ragdoll-fighting/', thumb: 'assets/thumbs/ragdoll-fighting.jpg', date: '2026-12-23', desc: '흐느적거리는 랙돌 파이터들의 물리 기반 종합격투기 · 타격·클린치·테이크다운·서브미션 · 1P vs AI·로컬 2P · PC·모바일' },
-  { title: "Jojo's Bizarre Battle", url: '/jojos-bizarre-battle/', thumb: 'assets/thumbs/jojos-bizarre-battle.jpg', date: '2026-12-24', desc: '목각 인형 파이터들이 수호령을 불러 싸우는 3D 액션 · 시간 정지 · 6챕터 캠페인 · 보스 러시' },
 ];
