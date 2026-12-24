@@ -79,7 +79,8 @@ button.quiet{background:#2b2b3d}
       codeUrl: "Build/Web.wasm.unityweb",
       streamingAssetsUrl: "StreamingAssets",
       companyName: "Ragdoll", productName: "Ragdoll Fighting Championship", productVersion: "0.1.0",
-      devicePixelRatio: Math.min(devicePixelRatio || 1, touch ? 1.5 : 2)
+      // 고해상도 노트북의 내장 그래픽을 위해 가로 약 1920픽셀까지만 그린다
+      devicePixelRatio: Math.min(devicePixelRatio || 1, touch ? 1.5 : Math.max(1, 1920 / innerWidth))
     }, p => { $("bar").value = p; }).then(u => {
       $("load").hidden = true; $("unity-canvas").focus(); if (window.RFCNet) window.RFCNet.unity = u;
       const hidden = () => u.SendMessage("Match", "OnPageHidden", document.hidden ? 1 : 0);
