@@ -22,6 +22,7 @@
 | `js/body.js`, `js/anatomy.js` | 마네킹, 뼈·장기, 상처, 절단, 래그돌 |
 | `js/cine.js`, `js/fx.js` | 킬캠, 뼈 파편, 터지는 장기, 피 |
 | `js/range.js` | 사격장과 구멍 나는 벽 |
+| `js/sfx.js`, `audio/` | 녹음된 효과음과 배경음악. 같은 이름의 mp3로 바꿔 넣으면 그대로 바뀌어요 |
 | `js/ai.js` | AI 상대 |
 | `js/net.js` | 친구 대전 (WebRTC, 막히면 데이터베이스로 우회) |
 | `js/save.js` | 브라우저 저장 + 구글 계정 저장 |
@@ -31,8 +32,21 @@
 - 친구 대전: Ragdoll Fighting Championship 의 Realtime Database(`codes`, `rooms`)를 같이 써요. 그 규칙을 바꾸면 이 게임도 영향을 받아요.
 - 피해는 맞은 쪽 기기가 판정해요. 친구끼리 하는 게임이라 부정행위 방지는 없어요.
 
-## 에셋 (모두 CC0)
+## 에셋 (따로 적은 것 빼고 모두 CC0)
 - 마네킹: Quaternius, Universal Animation Library (OpenGameArt)
 - 소총: Quaternius, Low Poly Guns Pack (OpenGameArt)
 - 선인장·바위·통·울타리: Quaternius, Kenney
 - Three.js r170 (MIT, `vendor/LICENSE-three`)
+
+### 소리 (OpenGameArt 에서 받아 자르고 섞음)
+| 파일 | 원본 |
+|---|---|
+| `shot`, `bolt` | 모신나강 소총 녹음: Vincent Sevedge, [Gunshot Sounds](https://opengameart.org/content/gunshot-sounds), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) (편집함). `shot` 의 저음: NenadSimic, Muffled Distant Explosion |
+| `bone1~4` | Zane Little Music, Fleshy Bone Break SFX · Deep Bone Crack SFX |
+| `flesh1~3`, `burst1~2` | Eldritch Grim, Ripping Into Meat · EZduzziteh, Squish Sounds · Independent.nu, Wooden Squish Splatter |
+| `wood1~3` | Independent.nu, 35 Wooden Cracks/Hits/Destructions |
+| `step1~6` | Fantozzi, Footsteps (Sand) |
+| `fall`, `dirt` | rubberduck, 75 CC0 breaking/falling/hit SFX · Fantozzi |
+| `heart` · `fly` · `scope`, `tick` | Independent.nu · artisticdude, Swishes · LFA, Equipment Clicks III |
+| `wind` · `sting` | Bashar3A, Mild wind background noise · Juhani Junkala, Post Apocalyptic Wastelands |
+| `music` | isaiah658, Unsolved Investigation |

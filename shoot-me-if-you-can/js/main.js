@@ -8,7 +8,7 @@ import { buildRange, Wall } from './range.js';
 import { Cine } from './cine.js';
 import { AI } from './ai.js';
 import * as net from './net.js';
-import { play, wake, setVolume, buzz } from './sfx.js';
+import { play, muffle, wake, setVolume, buzz } from './sfx.js';
 import { data, save, cloud, onChange } from './save.js';
 
 const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), now = () => performance.now() / 1000, ui = document.body.dataset;
@@ -45,7 +45,7 @@ function setFov(v, exact) { const a = cam.aspect, k = a >= 1 ? 1 : exact ? 1 / a
 
 // ---------------------------------------------------------------- 메뉴
 
-function menu() {
+function menu() { muffle(false);
   G.phase = 'menu'; G.peer = G.ai = null; ui.screen = 'menu'; ui.phase = ''; delete ui.scope; document.exitPointerLock?.(); laser.visible = beam.visible = glint.visible = false; cine.on = cine.bullet.visible = cine.dark.visible = false;
   fx.wipe(); for (const p of P) { p.state = freshState(); p.body.heal(); p.body.root.visible = true; p.wall.reset(); } P[0].wall.hole(-0.9, 1.25); P[0].wall.hole(1.25, 0.8); P[1].wall.hole(0.5, 1.4); range.stands[1].visible = false; range.stands[-1].visible = true; paint();
 }
@@ -54,18 +54,18 @@ function menuView(t) {
   const port = cam.aspect < 1; cam.position.set(port ? 2.4 + s : -1.9 + s, 1.75, port ? 17.4 : 15.6); cam.lookAt(port ? 0.4 : -1.1, port ? 0.35 : 1.15, 9); setFov(46);
 }
 function paint() {
-  document.querySelectorAll('.seg button').forEach((b, i) => { b.setAttribute('aria-checked', i === data.level); b.tabIndex = i === data.level ? 0 : -1; }); $('nick').value = data.nick; $('sens').value = data.sens; $('vol').value = data.vol; $('blood').checked = data.blood; setVolume(data.vol);
+  document.querySelectorAll('.seg button').forEach((b, i) => { b.setAttribute('aria-checked', i === data.level); b.tabIndex = i === data.level ? 0 : -1; }); $('nick').value = data.nick; $('sens').value = data.sens; $('vol').value = data.vol; $('mus').value = data.mus; $('blood').checked = data.blood; setVolume(data.vol, data.mus);
   fx && (fx.blood = data.blood); P?.forEach(p => p.body.setGore(data.blood)); $('note').textContent = cloud.note;
   const w = data.win.map((n, i) => n + data.lose[i] ? `${LEVELS[i]} ${n}승 ${data.lose[i]}패` : '').filter(Boolean); if (data.fw + data.fl) w.push(`친구 ${data.fw}승 ${data.fl}패`); $('rec').textContent = w.length ? w.join(' · ') + ` · 명중률 ${Math.round(data.hits / Math.max(1, data.shots) * 100)}%` : '';
 }
-onChange(() => { if (G.phase === 'menu') paint(); else setVolume(data.vol); });
+onChange(() => { if (G.phase === 'menu') paint(); else setVolume(data.vol, data.mus); });
 const myName = () => { const n = net.clean(data.nick); return n.length >= 2 ? n : '저격수' + (G.anon ??= 100 + Math.random() * 900 | 0); };
 const err = t => { $('msg').textContent = t; };
 
 function invited() { const c = new URLSearchParams(location.search).get('room'); if (!c) return; $('code').value = c.toUpperCase().slice(0, 5); err('친구가 초대했어요. 입장을 누르면 시작해요.'); $('joinf').querySelector('button').focus(); }
 $('warn-ok').onclick = () => { data.ok = true; data.blood = $('warn-blood').checked; save(); paint(); $('warn').close(); invited(); }; $('warn').addEventListener('cancel', e => e.preventDefault());
 document.querySelectorAll('.seg button').forEach(b => { b.onclick = () => { data.level = +b.dataset.level; save(); paint(); }; b.onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { data.level = (data.level + d + 3) % 3; save(); paint(); document.querySelector('.seg [aria-checked=true]').focus(); } }; });
-$('nick').onchange = () => { data.nick = net.clean($('nick').value); if (data.nick.length === 1) data.nick = ''; save(); paint(); }; $('sens').oninput = () => { data.sens = +$('sens').value; save(); }; $('vol').oninput = () => { data.vol = +$('vol').value; setVolume(data.vol); save(); }; $('blood').onchange = () => { data.blood = $('blood').checked; save(); paint(); };
+$('nick').onchange = () => { data.nick = net.clean($('nick').value); if (data.nick.length === 1) data.nick = ''; save(); paint(); }; $('sens').oninput = () => { data.sens = +$('sens').value; save(); }; $('vol').oninput = () => { data.vol = +$('vol').value; setVolume(data.vol, data.mus); save(); }; $('mus').oninput = () => { data.mus = +$('mus').value; setVolume(data.vol, data.mus); save(); }; $('blood').onchange = () => { data.blood = $('blood').checked; save(); paint(); };
 
 $('vs-ai').onclick = () => { wake(); lock(); const ai = G.ai = new AI(data.level); G.peer = null; begin(0, `AI ${LEVELS[data.level]}`, Math.random() < 0.5 ? 0 : 1); };
 const busy = b => { for (const x of [$('vs-friend'), $('joinf').querySelector('button')]) x.disabled = b; };
@@ -98,7 +98,7 @@ function turn() {
   for (const [i, p] of P.entries()) { const hide = i !== G.attacker; p.body.injury = p.state; p.body.rag = null; range.stands[p.side].visible = !hide || i !== G.me; p.gun.visible = !hide; p.body.root.visible = true; p.body.u.uCut.value[5] = 99; }
   if (shoot) { aim.x = 0; aim.y = 1.2; P[foe()].body.root.visible = false; } else { Object.assign(pose, { m: 0, c: 0, yaw: faceYaw(G.me) }); G.camX = pose.x; }
   if (G.ai) G.ai.start(shoot, P[1].state, P[shoot ? 1 : 0].wall.holes);
-  $('role').textContent = shoot ? '쏠 차례' : '숨을 차례'; $('role').style.color = shoot ? '#ff9c82' : ''; big(shoot ? '쏘세요' : '숨으세요', '', 900); say(''); play('go'); if (shoot) { play('bolt'); buzz(30); }
+  $('role').textContent = shoot ? '쏠 차례' : '숨을 차례'; $('role').style.color = shoot ? '#ff9c82' : ''; big(shoot ? '쏘세요' : '숨으세요', '', 900); say(''); play('sting', 0.3, 1.3); if (shoot) { play('bolt'); buzz(30); }
   $('keys').textContent = shoot ? '마우스로 조준 · 우클릭 조준경 · 클릭 발사 · Esc 커서 보이기' : 'A / D 이동 · S 앉기 · C 앉은 채로 있기 · Esc 커서 보이기';
 }
 const faceYaw = i => P[i].side > 0 ? Math.PI : 0, r3 = v => Math.round(v * 1000) / 1000;
@@ -129,7 +129,7 @@ function cinema(o) {
 }
 function sync() { if (G.phase === 'sync' && G.myReady === G.turn && G.foeReady === G.turn) { G.attacker = 1 - G.attacker; turn(); } }
 function finish(won, why) {
-  if (G.phase === 'over') return; G.phase = ui.phase = 'over'; cine.on = cine.bullet.visible = cine.dark.visible = false; delete ui.scope; big(''); say(''); document.exitPointerLock?.(); play(won ? 'win' : 'lose'); G.won = won;
+  if (G.phase === 'over') return; G.phase = ui.phase = 'over'; cine.on = cine.bullet.visible = cine.dark.visible = false; delete ui.scope; big(''); say(''); document.exitPointerLock?.(); muffle(false); play('sting', 0.8, won ? 1 : 0.7); G.won = won;
   if (G.ai) data[won ? 'win' : 'lose'][G.ai.level]++; else data[won ? 'fw' : 'fl']++; data.shots += G.shots; data.hits += G.hits; save();
   $('over-t').textContent = won ? '이겼어요' : '졌어요'; $('over-p').textContent = why || (won ? '상대를 쓰러뜨렸어요.' : '상대의 총에 쓰러졌어요.'); $('over-d').replaceChildren(...[['내 사격', `${G.shots}발 중 ${G.hits}발 명중`], ['준 피해', G.dealt], ['남은 체력', P[G.me].state.hp], ['진행한 턴', G.turn]].flatMap(([a, b]) => { const x = document.createElement('dt'), y = document.createElement('dd'); x.textContent = a; y.textContent = b; return [x, y]; })); $('again').disabled = false; $('again').textContent = '한 판 더'; $('over').showModal();
 }
@@ -190,7 +190,7 @@ function frame(dt) {
   if (G.phase === 'menu') menuView(t); else if (G.phase === 'cine') { phys = cine.tick(dt, cam); const D = P[cine.out.d].body; if (D.rag) D.tick(phys); else if (cine.on && cine.shown && cine.hit) cine.stagger(phys); }
   else if (G.phase === 'over') { const D = P[cine.out?.d ?? 0].body; if (D.rag) D.tick(dt); cam.position.x += Math.sin(t * 0.4) * dt * 0.06; }
   else if (G.phase === 'hide') hiding(dt, t); else if (G.phase === 'aim' || G.phase === 'wait') aiming(dt, t);
-  if (G.phase === 'hide' || G.phase === 'aim') { const left = G.end - t, s = clamp(Math.ceil(left), 0, TURN); if (s !== G.sec) { G.sec = s; $('sec').textContent = s; $('sec').classList.toggle('hot', s <= 3); if (s <= 3 && s) { play('tick'); if (G.phase === 'hide') play('beat'); } } if (left <= 0 && G.phase === 'aim') fire(); }
+  if (G.phase === 'hide' || G.phase === 'aim') { const left = G.end - t, s = clamp(Math.ceil(left), 0, TURN); if (s !== G.sec) { G.sec = s; $('sec').textContent = s; $('sec').classList.toggle('hot', s <= 3); if (s <= 3 && s) { play('tick'); if (G.phase === 'hide') play('heart'); } } if (left <= 0 && G.phase === 'aim') fire(); }
   fx.tick(phys, dt);
 }
 function hiding(dt, t) {

@@ -1,5 +1,5 @@
 // 기록과 설정. 기본은 브라우저 저장, 구글로 로그인하면 계정(Firestore smiyc_users/{uid})에도 저장한다.
-const KEY = 'smiyc', FRESH = () => ({ nick: '', sens: 1, vol: 0.8, blood: true, level: 1, ok: false, win: [0, 0, 0], lose: [0, 0, 0], fw: 0, fl: 0, shots: 0, hits: 0 });
+const KEY = 'smiyc', FRESH = () => ({ nick: '', sens: 1, vol: 0.8, mus: 0.7, blood: true, level: 1, ok: false, win: [0, 0, 0], lose: [0, 0, 0], fw: 0, fl: 0, shots: 0, hits: 0 });
 let uid = '', auth = null, timer = 0;
 const slot = () => KEY + (uid ? ':' + uid : ''), read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 export const data = Object.assign(FRESH(), read(KEY)); export const cloud = { note: '' }; let changed = () => {};
