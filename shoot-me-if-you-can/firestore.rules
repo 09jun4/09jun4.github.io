@@ -1,0 +1,13 @@
+// Shoot me if you can — 사이트 프로젝트(chiikawa-tobatsu)의 규칙에 덧붙이는 부분.
+// Firebase 콘솔 > Firestore Database > 규칙 탭에서 다른 match 블록들 옆에 붙여 넣고 "게시"하세요. 기존 규칙은 지우지 마세요.
+// 게시하기 전에도 게임은 되고, 기록은 그 기기의 브라우저에만 저장돼요.
+
+    // Shoot me if you can 개인 기록·설정: 본인만 읽고 쓸 수 있어요.
+    match /smiyc_users/{uid} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['save', 'updatedAt'])
+        && request.resource.data.save is string
+        && request.resource.data.save.size() < 5000
+        && request.resource.data.updatedAt == request.time;
+    }

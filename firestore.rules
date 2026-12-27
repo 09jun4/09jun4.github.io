@@ -89,4 +89,13 @@
         && request.resource.data.save.size() < 200000
         && request.resource.data.updatedAt == request.time;
     }
+    // Shoot me if you can 개인 기록·설정: 본인만 읽고 쓸 수 있어요. (shoot-me-if-you-can/firestore.rules 와 같은 내용)
+    match /smiyc_users/{uid} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['save', 'updatedAt'])
+        && request.resource.data.save is string
+        && request.resource.data.save.size() < 5000
+        && request.resource.data.updatedAt == request.time;
+    }
     // ---- 사이트 규칙 끝 ----
