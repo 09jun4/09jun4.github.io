@@ -32,7 +32,7 @@ function gore(mat, u, layer) {
       { float n = ns(vB * 85.), n2 = ns(vB * 32.); int li = int(vL.x + .5); float cut = 99.;
         for (int i = 1; i < 6; i++) if (i == li) cut = uCut[i];
         float over = vL.y - cut - (n - .5) * ${layer === 2 ? '.03' : '.022'} - ${['0.', '.006', '.028'][layer]};
-        if (over > 0.) discard;
+        if (over > 0. || li == 6) discard;
         float wet = smoothstep(-.09, -.0, over) * .9;
         for (int i = 0; i < ${MAXW}; i++) { if (uW[i].w <= 0.) continue; float r = uW[i].w * (.7 + .6 * n2), d = distance(vB, uW[i].xyz);
           if (d < r * ${['1.', '.62', '.0'][layer]}) discard;
@@ -89,10 +89,10 @@ function prepare(gltf) {
   const pieces = [], geos = [];
   let at = 0;
   for (const p of buildAnatomy(J)) {
-    const g = mergeGeometries(p.geos.map(x => { const y = x.index ? x.toNonIndexed() : x; for (const k of Object.keys(y.attributes)) if (k !== 'position') y.deleteAttribute(k); return y; }));
+    const g = mergeGeometries(p.geos.map(x => { x.computeVertexNormals(); const y = x.index ? x.toNonIndexed() : x; for (const k of Object.keys(y.attributes)) if (k !== 'position' && k !== 'normal') y.deleteAttribute(k); return y; }));
     const n = g.attributes.position.count, b = idx.get(nm(p.bone)), c = new T.Color(p.color), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), col = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { si[i * 4] = b; sw[i * 4] = 1; const f = 0.93 + ((i / 3 | 0) * 7919 % 13) / 90; col.set([c.r * f, c.g * f, c.b * f], i * 3); }
-    g.setAttribute('skinIndex', new T.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(sw, 4)); g.setAttribute('color', new T.BufferAttribute(col, 3)); g.computeVertexNormals(); label(g, () => nm(p.bone));
+    g.setAttribute('skinIndex', new T.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(sw, 4)); g.setAttribute('color', new T.BufferAttribute(col, 3)); label(g, () => nm(p.bone)); if (p.id === 'penis') for (let i = 0; i < n; i++) g.attributes.limb.setX(i, 6);     // 6: 몸속 재질로는 그리지 않는다
     geos.push(g); pieces.push({ id: p.id, name: p.name, kind: p.kind, bone: nm(p.bone), color: p.color, start: at, count: n }); at += n;
   }
   return shared = { shell, guts: mergeGeometries(geos), pieces, rest, idx };
@@ -113,6 +113,7 @@ export class Body {
     this.flesh = mk(shell, gore(new T.MeshStandardMaterial({ roughness: 0.32, side: T.DoubleSide }), this.u, 1));
     this.guts = mk(S.guts.clone(), gore(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, flatShading: true, side: T.DoubleSide, transparent: true }), this.u, 2), 3);
     this.glass = mk(shell, glassMat(this.u), 5);
+    const rg = new T.BufferGeometry(), rp = S.pieces.find(p => p.id === 'penis'); rg.attributes = this.guts.geometry.attributes; rg.setDrawRange(rp.start, rp.count); this.rim = mk(rg, glassMat(this.u), 5); this.rim.castShadow = this.rim.receiveShadow = this.rim.visible = false;
     this.flesh.castShadow = this.guts.castShadow = this.glass.castShadow = this.glass.receiveShadow = false; this.flesh.visible = this.guts.visible = this.glass.visible = false;
     this.mixer = new T.AnimationMixer(rig); this.act = {};
     for (const k of ['Idle_Loop', 'Walk_Loop', 'Crouch_Idle_Loop', 'Crouch_Fwd_Loop']) { const clip = gltf.animations.find(x => x.name === k), x = this.act[k] = this.mixer.clipAction(clip); x.play(); x.paused = true; x.len = clip.duration; }
@@ -123,7 +124,7 @@ export class Body {
   /// 게임을 새로 시작할 때 몸을 온전하게 되돌린다.
   heal() {
     this.u.uW.value.forEach(w => w.set(0, 0, 0, 0)); this.u.uCut.value.fill(99); this.u.uScan.value.w = this.u.uBulge.value.w = 0; this.wounds = 0; this.rag = null; this.flinch = [];
-    this.guts.geometry.attributes.position.copy(this.S.guts.attributes.position).needsUpdate = true; this.flesh.visible = this.guts.visible = this.glass.visible = false; this.injury = null;
+    this.guts.geometry.attributes.position.copy(this.S.guts.attributes.position).needsUpdate = true; this.flesh.visible = this.guts.visible = this.glass.visible = this.rim.visible = false; this.injury = null;
   }
 
   // ---- 자세. 같은 값이면 어느 기기에서나 같은 모습이 된다.
@@ -177,7 +178,7 @@ export class Body {
     const segs = [];
     for (const h of hits) { const last = segs[segs.length - 1]; const r = regionOf(h.bone); if (last && last.li === h.li && h.d - last.out.d < (h.li % 5 ? 0.16 : 0.42)) last.out = h; else segs.push({ li: h.li, in: h, out: h, bone: h.bone, r: r.r, side: r.side, t: h.lt }); }
     // 몸속: 조각은 뼈대에 고정돼 있으므로 총알 길을 뼈대의 기본 좌표로 옮겨 거리를 잰다
-    const pieces = [], a = segs[0].in.d - 0.02, z = segs[segs.length - 1].out.d + 0.02, gp = S.guts.attributes.position;
+    const pieces = [], a = segs[0].in.d - 0.08, z = segs[segs.length - 1].out.d + 0.02, gp = S.guts.attributes.position;
     for (const p of S.pieces) {
       if (p.kind === 'deco') continue;
       const inv = _m.copy(this.bones[p.bone].matrixWorld).multiply(this.skeleton.boneInverses[S.idx.get(p.bone)]).invert(), A = origin.clone().addScaledVector(dir, a).applyMatrix4(inv), line = new T.Line3(A, origin.clone().addScaledVector(dir, z).applyMatrix4(inv)), q = V(), v = V(), c = V();
@@ -222,7 +223,7 @@ export class Body {
   }
   stump(limb) { const t = this.u.uCut.value[LIMB[limb]], k = limb.slice(-1), sg = k === 'L' ? 1 : -1; const [bone, b] = limb === 'neck' ? ['DEF-neck', V(0, t, -0.02)] : limb.startsWith('arm') ? [t > 0.466 ? (t > 0.739 ? 'DEF-hand' + k : 'DEF-forearm' + k) : 'DEF-upper_arm' + k, V(sg * t, 1.441, -0.067)] : [1 - t < 0.532 ? (1 - t < 0.11 ? 'DEF-foot' + k : 'DEF-shin' + k) : 'DEF-thigh' + k, V(sg * 0.089, 1 - t, 0)];
     return b.applyMatrix4(this.toWorld(bone)); }
-  scan(center, r) { this.u.uScan.value.set(center.x, center.y, center.z, r); this.glass.visible = r > 0; if (r > 0) this.guts.visible = true; else this.guts.visible = this.flesh.visible = this.wounds > 0 || this.u.uCut.value.some(c => c < 99); }
+  scan(center, r) { this.u.uScan.value.set(center.x, center.y, center.z, r); this.glass.visible = this.rim.visible = r > 0; if (r > 0) this.guts.visible = true; else this.guts.visible = this.flesh.visible = this.wounds > 0 || this.u.uCut.value.some(c => c < 99); }
 
   // ---- 랙돌
   collapse(point, dir, power, wallZ) { this.rag = new Ragdoll(this, point, dir, power, wallZ); }
