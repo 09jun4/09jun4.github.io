@@ -18,7 +18,8 @@ export class Cine {
   /// o: { from: 총구 위치, eye, aim(벽 위 점), side(맞는 쪽 +1/-1), out(판정), body, wall, fx, label(이름), end(결과 표시), done }
   start(o) {
     Object.assign(this, o); this.on = true; this.t = 0; this.scale = 1; this.fired = this.pierced = this.shown = false; this.dir = o.aim.clone().sub(o.eye).normalize(); this.dw = o.eye.distanceTo(o.aim); this.muz = Math.max(0.6, o.from.clone().sub(o.eye).dot(this.dir)); this.off = o.from.clone().sub(this.pt(this.muz));
-    this.hit = !!o.out.segs.length; this.miss = !this.hit; this.lat = V().crossVectors(UP, this.dir).normalize(); this.ev = [];
+    this.hit = !!o.out.segs.length; this.miss = !this.hit; this.drop = 0; this.groin = o.out.pieces.some(p => /^testis/.test(p.id)) && !this.legs(); this.hold = this.groin && o.out.kill ? 1.3 : 0;     // 급소: 움켜쥐고 버티다 쓰러진다
+    this.lat = V().crossVectors(UP, this.dir).normalize(); this.ev = [];
     if (this.hit) { const s = o.out.segs; this.a = s[0].da; this.b = s[s.length - 1].db; this.mid = this.pt((this.a + this.b) / 2);
       s.forEach((g, i) => { this.ev.push([g.da, () => this.#enter(g, i)]); this.ev.push([g.db, () => this.#exit(g)]); }); o.out.pieces.forEach(p => this.ev.push([p.s, () => this.#break(p)])); this.ev.sort((x, y) => x[0] - y[0]);
       const c = o.body.at('DEF-spine002'); this.sg = Math.sign(c.clone().sub(this.mid).dot(this.lat)) || 1; if (Math.abs(c.clone().sub(this.mid).dot(this.lat)) < 0.12) this.sg = this.mid.x * this.lat.x > 0 ? -1 : 1; else this.sg *= -1; }
@@ -30,7 +31,9 @@ export class Cine {
   /// 맞고도 서 있을 때: 무릎이 풀리며 반대쪽 손으로 상처를 움켜쥔다
   stagger(dt) {
     const { body, out, side } = this, u = clamp((this.t - this.T3) / 0.8), g = out.segs[0], p = out.p, k = g.li === 1 ? 'R' : g.li === 2 ? 'L' : g.a[0] > 0 ? 'L' : 'R';
-    body.setPose({ ...p, c: Math.max(p.c, ease(u) * 0.62), x: p.x }, side * (HIDE_Z + 0.22 * ease(u))); body.tickFlinch(dt); if (out.state.arm[k] || g.li === 5) return;
+    body.setPose({ ...p, c: Math.max(p.c, ease(u) * (this.groin ? 0.85 : 0.62)), m: this.groin ? p.m * (1 - u) : p.m, x: p.x + (this.groin ? Math.sin(this.t * 45) * 0.006 * u : 0) }, side * (HIDE_Z + 0.22 * ease(u))); body.tickFlinch(dt);
+    if (this.groin) { const fwd = V(0, 0, 1).applyQuaternion(body.root.quaternion), c = body.at('DEF-hips').addScaledVector(fwd, 0.13).add(V(0, -0.07, 0)); for (const [k, s] of [['L', 1], ['R', -1]]) if (out.state.arm[k] < 2) body.reach(k, body.at('DEF-hand' + k).lerp(c.clone().addScaledVector(V(1, 0, 0).applyQuaternion(body.root.quaternion), s * 0.045), ease(clamp(u * 2.5))), V(s, -0.3, 0).applyQuaternion(body.root.quaternion)); body.root.updateMatrixWorld(true); return; }
+    if (out.state.arm[k] || g.li === 5) return;
     const w = V(...g.a).applyMatrix4(body.toWorld(g.bone)), h = body.at('DEF-hand' + k).lerp(w.addScaledVector(this.dir, -0.05), ease(u)); body.reach(k, h, V(0, -1, 0).addScaledVector(this.dir, 0.5)); body.root.updateMatrixWorld(true);
   }
   skip() { if (this.on && this.fired && this.t < this.T3) this.fast = true; }
@@ -38,11 +41,11 @@ export class Cine {
   #enter(g, i) { const p = V(...g.pa); this.body.addWound(g.a, 0.011); this.fx.burst(p, this.dir.clone().negate(), 10, 1.6, 0.0035); if (!i) { play('flesh', 1, 0.82); buzz(60); } }
   #break(p) {
     const m = this.body.tear(p.id, p.a, p.b, { skull: 0.085, gut: 0.05, pelvis: 0.05 }[p.id] || (this.organ(p.id) ? 9 : 0.045)); if (!m.pos.length) return; this.label(m.name, m.kind);
-    if (m.kind === 'organ') { this.fx.fracture(m, this.dir, { n: 46, power: 2.3, swell: 0.2 }); this.fx.debris.at(-1).onpop = () => { play('burst', 1, 0.82); buzz(50); }; this.kick = 1; return; }
+    if (m.kind === 'organ') { this.fx.fracture(m, this.dir, { n: 46, power: 2.3, swell: 0.2 }); this.fx.debris.at(-1).onpop = () => { play('burst', 1, 0.82); if (/^testis/.test(p.id)) play('bell'); buzz(50); }; this.kick = 1; return; }
     if (p.id === 'skull') this.fx.fracture(this.body.tear('sockets', p.a, p.b, 0.06), this.dir, { n: 3, power: 1.6 });
     const pts = Array.from({ length: 16 }, () => { const i = (Math.random() * m.pos.length / 3 | 0) * 3; return V(m.pos[i], m.pos[i + 1], m.pos[i + 2]); }); this.fx.fracture(m, this.dir, { n: p.id === 'skull' ? 30 : 15, power: 2.4 }); this.fx.bits(pts, m.color, this.dir, 3, 0.0045, 16); for (let i = 0; i < 3; i++) this.fx.smoke(this.pt(p.s), this.dir.clone().multiplyScalar(0.4 * i), 0.05, 0xe9dfc6, 0.7, 0.35); this.fx.burst(this.pt(p.s), this.dir, 8, 2, 0.003); play('bone', 1, 0.8); this.kick = 1;
   }
-  organ(id) { return /^(brain|heart|liver|stomach|gut|lung|kidney)/.test(id); }
+  organ(id) { return /^(brain|heart|liver|stomach|gut|lung|kidney|testis)/.test(id); }
   #exit(g) { const p = V(...g.pb), limb = g.li && g.li < 5; this.body.addWound(g.b, limb ? 0.026 : g.r === 'head' ? 0.062 : 0.038); this.fx.burst(p, this.dir, 60, 4.6, 0.005); play('flesh', 1, 0.82);
     for (const c of this.out.cuts) if (!c.done && (c.kind === 'neck' ? g.li === 5 || g.r === 'chest' : g.side === c.side && ((c.kind === 'arm') === (g.li < 3)))) { c.done = true; this.#cut(c); } }
   #cut(c) { const limb = c.kind === 'neck' ? 'neck' : c.kind + c.side, part = this.body.sever(limb, c.t); if (!part) return; const side = this.lat.clone().multiplyScalar((Math.random() - 0.5) * 2.4);
@@ -58,7 +61,7 @@ export class Cine {
 
   /// 매 프레임. 카메라를 움직이고, 이번 프레임에 물리가 흘러야 할 시간을 돌려준다.
   tick(dt, cam) {
-    if (this.fast) dt *= 5; this.t += dt; const { t, dir, lat, sg, body } = this, T0 = 0.8, T1 = 1.75, T2 = 2.6, T3 = this.T3 = this.hit ? 5.5 : T2, T4 = this.T4 = T3 + (this.hit ? (this.out.kill ? 3.4 : 2.5) : 1.9), look = V();
+    if (this.fast) dt *= 5; this.t += dt; const { t, dir, lat, sg, body } = this, T0 = 0.8, T1 = 1.75, T2 = 2.6, T3 = this.T3 = this.hit ? 5.5 : T2, T4 = this.T4 = T3 + (this.hit ? (this.out.kill ? 3.4 : 2.5) + this.hold : 1.9), look = V();
     let slow = 0.1, fov = 40;
     if (!this.fired && t > 0.12) { this.fired = true; this.bullet.visible = true; this.d = this.muz; play('shot'); this.fp.visible = true; this.fp.position.copy(this.from).addScaledVector(dir, 0.1); buzz(40); for (let i = 0; i < 7; i++) this.fx.smoke(this.from, dir.clone().multiplyScalar(0.4 + i * 0.35).add(V((Math.random() - 0.5) * 0.5, Math.random() * 0.4, 0)), 0.09, 0xd8d0c4, 1.2, 0.4); this.shotFired?.(); }
     const f = clamp(1 - (t - 0.12) / 0.16); this.flash.position.copy(this.fp.position); this.flash.intensity = this.fired ? f * 60 : 0; this.fp.scale.set(0.7 + f, 0.7 + f, 1 + f * 2); this.fp.material.opacity = f; if (f <= 0) this.fp.visible = false;
@@ -71,9 +74,10 @@ export class Cine {
       const torso = this.out.segs.some(g => g.li === 0), dist = 0.6 + sp * 0.75, ang = torso ? -0.85 + u * 0.5 : (u - 0.5) * 0.5; this.kick = (this.kick || 0) * Math.exp(-dt * 9); cam.position.copy(this.mid).addScaledVector(lat, dist * sg * Math.cos(ang)).addScaledVector(dir, 0.1 + dist * Math.sin(ang) * 0.8).add(V(0, 0.1 + u * 0.06 + Math.sin(t * 70) * 0.006 * this.kick, 0)); look.copy(this.mid).addScaledVector(dir, (u - 0.4) * 0.12); fov = 42 - 2 * this.kick; slow = 0.13; }
     else {
       const u = (t - T3) / (T4 - T3), k = clamp((t - T3) / 0.7);
-      if (!this.shown) { this.shown = true; muffle(false); body.scan(this.mid || this.aim, 0); body.u.uBulge.value.w = 0; if (this.hit) { if (this.out.kill || this.legs()) { body.collapse(this.mid, dir, this.out.kill ? 3.4 : 1.8, this.side * WALL.z); setTimeout(() => play('fall'), 700); } else for (const g of this.out.segs) body.hurt(g.li ? g.bone : 'DEF-spine002', dir, g.li ? 9 : 5); } this.end(this.out); }
+      if (!this.shown) { this.shown = true; muffle(false); body.scan(this.mid || this.aim, 0); body.u.uBulge.value.w = 0; if (this.hit) { if (this.out.kill || this.legs()) this.drop = T3 + this.hold; else for (const g of this.out.segs) body.hurt(g.li ? g.bone : 'DEF-spine002', dir, g.li ? 9 : 5); } this.end(this.out); }
+      if (this.drop && t >= this.drop) { this.drop = 0; body.collapse(this.hold ? body.at('DEF-spine003') : this.mid, dir, this.hold ? 1.2 : this.out.kill ? 3.4 : 1.8, this.side * WALL.z); setTimeout(() => play('fall'), 700); }
       if (this.d < this.stop) this.#moveBullet(this.d + dt * 60, dt); slow = this.hit ? 0.22 + 0.78 * ease(clamp((t - T3 - 0.35) / 0.9)) : 0.6;
-      if (this.out.kill && !this.pool && t > T3 + 1.7) { this.pool = true; if (this.fx.blood) this.fx.stain(body.at('DEF-spine003').setY(0), 1.25, 5); }
+      if (this.out.kill && !this.pool && t > T3 + 1.7 + this.hold) { this.pool = true; if (this.fx.blood) this.fx.stain(body.at('DEF-spine003').setY(0), 1.25, 5); }
       const c = this.hit ? body.at('DEF-spine001') : V(body.root.position.x, 1, body.root.position.z), away = V(0, 0, this.side), r = 2.5 + 0.5 * ease(k); this.cc ??= c.clone(); this.cc.lerp(c, 1 - Math.exp(-dt * 5));
       cam.position.copy(this.cc).add(V(sg * lat.x * r * 0.8, 0.75 + (this.out.kill ? 0.45 * u : 0), 0)).addScaledVector(away, r * 0.72); look.copy(this.cc); if (this.miss) look.lerp(this.aim, 0.4); fov = 46; }
     const dk = this.hit && t > T2 - 0.12 && t < T3 ? Math.min(clamp((t - T2 + 0.12) / 0.3), clamp((T3 - t) / 0.04)) : 0; this.dark.visible = dk > 0; this.dark.material.uniforms.a.value = dk;

@@ -1,6 +1,6 @@
 // 게임 규칙. 화면과 무관한 순수 계산만 둔다. (tests/rules.test.mjs 가 검사)
 export const TURN = 10, LASER_DELAY = 0.5, WALL = { w: 4, h: 2.2, z: 11 }, HIDE_Z = 12, STAND_Z = 13.6, EYE_Y = 2.62, WALK = 1.7, REACH = WALL.w / 2 - 0.3;
-export const GAME_VERSION = 1;
+export const GAME_VERSION = 2;
 
 export const freshState = () => ({ hp: 100, arm: { L: 0, R: 0 }, leg: { L: 0, R: 0 } });     // 0 멀쩡, 1 골절, 2 절단
 
@@ -8,7 +8,7 @@ export const REGIONS = {
   head: ['머리', 100], neck: ['목', 100], chest: ['가슴', 52], belly: ['배', 40],
   upperArm: ['위팔', 25], forearm: ['아래팔', 20], hand: ['손', 15], thigh: ['허벅지', 34], shin: ['정강이', 27], foot: ['발', 17],
 };
-const ORGAN = { brain: 100, heart: 100, cspine: 100, tspine: 45, tspine2: 35, lspine: 30, liver: 18, lungL: 12, lungR: 12, kidneyL: 10, kidneyR: 10, stomach: 6, gut: 4 };
+const ORGAN = { brain: 100, heart: 100, cspine: 100, tspine: 45, tspine2: 35, lspine: 30, liver: 18, lungL: 12, lungR: 12, kidneyL: 10, kidneyR: 10, stomach: 6, gut: 4, testisL: 30, testisR: 30 };
 const BREAKS = { humerus: 'arm', ulna: 'arm', carpus: 'arm', femur: 'leg', tibia: 'leg', tarsus: 'leg' };
 
 /// 뼈대 이름 -> 부위. side는 팔다리만.
@@ -34,7 +34,7 @@ export function judge(state, hits, pieces) {
     if (was < 2 && !high && (extremity || (bone && (was === 1 || bone.d < 0.01)))) { s[kind][h.side] = 2; cuts.push({ kind, side: h.side, t: h.t, r: h.r }); dmg += extremity ? 8 : 18; }
     else if (bone) s[kind][h.side] = Math.max(was, 1);
   }
-  if (s.leg.L === 2 && s.leg.R === 2) dmg = 100;
+  if (s.leg.L === 2 && s.leg.R === 2 || ids.has('testisL') && ids.has('testisR')) dmg = 100;
   dmg = Math.min(s.hp, Math.round(dmg)); s.hp -= dmg;
   if (hits[0].r === 'neck' || hits.some(h => h.r === 'neck' && ids.has('cspine'))) cuts.push({ kind: 'neck', t: 1.535, r: 'neck' });
   return { state: s, dmg, cuts, kill: s.hp <= 0 };

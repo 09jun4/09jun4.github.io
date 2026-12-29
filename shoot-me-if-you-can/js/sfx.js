@@ -1,6 +1,6 @@
-// 소리는 모두 실제 녹음(audio/*.mp3). 같은 이름의 파일로 바꿔 넣으면 그대로 바뀐다. 출처는 README.
+// 소리는 실제 녹음(audio/*.mp3, bell만 합성). 같은 이름의 파일로 바꿔 넣으면 그대로 바뀐다. 출처는 README.
 // 이름: [파일 수(1보다 크면 이름1, 이름2 … 중 하나를 무작위로), 크기, 음높이가 달라지는 폭]
-const S = { shot: [1, 1.6, 0.02], bolt: [1, 0.55, 0.03], fly: [1, 0.5, 0.05], wood: [3, 0.75, 0.06], bone: [4, 1, 0.12], flesh: [3, 0.95, 0.1], burst: [2, 1.15, 0.1], fall: [1, 1, 0.05], dirt: [1, 0.6, 0.1], step: [6, 0.3, 0.08], heart: [1, 0.9, 0], scope: [1, 0.25, 0.05], tick: [1, 0.3, 0], sting: [1, 0.55, 0] };
+const S = { shot: [1, 1.6, 0.02], bolt: [1, 0.55, 0.03], fly: [1, 0.5, 0.05], wood: [3, 0.75, 0.06], bone: [4, 1, 0.12], flesh: [3, 0.95, 0.1], burst: [2, 1.15, 0.1], fall: [1, 1, 0.05], dirt: [1, 0.6, 0.1], step: [6, 0.3, 0.08], heart: [1, 0.9, 0], scope: [1, 0.25, 0.05], tick: [1, 0.3, 0], sting: [1, 0.55, 0], bell: [1, 0.7, 0.06] };
 const LOOP = { wind: 12, music: 48 }, PAD = 0.15;     // 반복 구간의 길이(초)와 앞뒤 여유
 const file = n => fetch(new URL(`../audio/${n}.mp3`, import.meta.url)).then(r => { if (!r.ok) throw new Error(n + ' ' + r.status); return r.arrayBuffer(); }), raw = {}, buf = {};
 for (const n of [...Object.entries(S).flatMap(([k, [c]]) => c > 1 ? Array.from({ length: c }, (_, i) => k + (i + 1)) : [k]), ...Object.keys(LOOP)]) { raw[n] = file(n); raw[n].catch(e => console.warn('sound', e)); }
