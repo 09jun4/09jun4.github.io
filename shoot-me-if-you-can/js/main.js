@@ -115,11 +115,11 @@ function fire() {
   if (G.ai) cinema(resolve(1, G.ai.last || { x: 0, c: 0, m: 0, ph: 0, yaw: 0 }, at)); else net.send({ t: 'shot', n: G.turn, ...at });
 }
 function cinema(o) {
-  const D = P[o.d], A = P[1 - o.d], mine = 1 - o.d === G.me, aimAt = V(o.at.x, o.at.y, D.side * WALL.z); G.phase = ui.phase = 'cine'; delete ui.scope; laser.visible = beam.visible = glint.visible = false; big(''); say(''); $('broken').replaceChildren(); $('skip').hidden = $('skip').disabled = false;
+  const D = P[o.d], A = P[1 - o.d], mine = 1 - o.d === G.me, aimAt = V(o.at.x, o.at.y, D.side * WALL.z), dir = aimAt.clone().sub(eyeOf(1 - o.d)).normalize(); G.phase = ui.phase = 'cine'; delete ui.scope; laser.visible = beam.visible = glint.visible = false; big(''); say(''); $('broken').replaceChildren(); $('skip').hidden = $('skip').disabled = false;
   if (G.ai && !mine) G.ai.remember(o.p); if (!mine) G.foeShots++;
   D.body.injury = D.state; D.body.root.visible = true; D.body.setPose(o.p, D.side * HIDE_Z); D.gun.visible = false; A.body.u.uCut.value[5] = 99; range.stands[D.side].visible = false; range.stands[A.side].visible = true; shooter(1 - o.d, o.at, 0);
   range.aimSun(D.side * 11.5);
-  cine.start({ from: muzzle(A), eye: eyeOf(1 - o.d), aim: aimAt, side: D.side, out: o, body: D.body, wall: D.wall, fx,
+  cine.start({ from: muzzle(A), eye: eyeOf(1 - o.d), aim: aimAt, side: D.side, recoil: (k, hit) => { if (hit && !A.body.flinch.length) A.body.hurt('DEF-spine003', dir.clone().negate(), 2.2); shooter(1 - o.d, o.at, 0, false, k, 1 / 240); }, out: o, body: D.body, wall: D.wall, fx,
     label: (n, kind) => { if ([...$('broken').children].some(l => l.textContent.startsWith(n))) return; const li = document.createElement('li'); li.className = kind; li.textContent = n + (kind === 'bone' ? ' 골절' : ' 파열'); $('broken').append(li); while ($('broken').children.length > 6) $('broken').firstChild.remove(); },
     end: () => { $('skip').hidden = true; const hit = o.segs.length; D.state = D.body.injury = o.state; hud();
       if (mine && hit) { G.hits++; G.dealt += o.dmg; } if (!hit) { big('빗나감', o.at.y > WALL.h ? '벽 위로 지나갔어요' : o.miss ? `${o.miss}cm 차이` : '바로 옆을 스쳤어요'); return; }
@@ -176,9 +176,9 @@ $('pad-hide').addEventListener('contextmenu', e => e.preventDefault());
 // ---------------------------------------------------------------- 매 프레임
 
 /// 소총을 겨눈 자세. fp면 1인칭 화면용으로 총을 눈 오른쪽 아래에 둔다.
-function shooter(i, at, t, fp) {
+function shooter(i, at, t, fp, kick = 0, dt = 0) {
   const p = P[i], eye = eyeOf(i), dir = V(at.x, at.y, -p.side * WALL.z).sub(eye).normalize(), right = V().crossVectors(dir, V(0, 1, 0)).normalize(), up = V().crossVectors(right, dir), B = p.body;
-  B.setPose({ x: 0, c: 0, m: 0, ph: t, yaw: faceYaw(i) + 0.55 }, p.side * (STAND_Z + 0.02), 1); p.gun.visible = true; p.gun.position.copy(eye).addScaledVector(right, fp ? 0.1 : 0.03).addScaledVector(up, fp ? -0.135 : -0.115).addScaledVector(dir, fp ? 0.36 : 0.3); p.gun.lookAt(p.gun.position.clone().add(dir));
+  B.setPose({ x: 0, c: 0, m: 0, ph: t, yaw: faceYaw(i) + 0.55 }, p.side * (STAND_Z + 0.02), 1); p.gun.visible = true; p.gun.position.copy(eye).addScaledVector(right, fp ? 0.1 : 0.03).addScaledVector(up, fp ? -0.135 : -0.115).addScaledVector(dir, fp ? 0.36 : 0.3); p.gun.position.addScaledVector(dir, -0.1 * kick).addScaledVector(up, 0.012 * kick); p.gun.lookAt(p.gun.position.clone().add(dir).addScaledVector(up, 0.06 * kick)); if (dt) B.tickFlinch(dt);
   const g = p.gun.position, h = (a, b, c) => g.clone().addScaledVector(dir, a).addScaledVector(up, b).addScaledVector(right, c); B.reach('R', h(-0.1, -0.05, 0.02), V(0, -1, 0).addScaledVector(right, 0.9)); B.reach('L', h(0.23, -0.035, -0.02), V(0, -1, 0).addScaledVector(right, -0.4)); B.root.updateMatrixWorld(true);
 }
 const muzzle = p => { p.gun.updateMatrixWorld(true); return V(0, 0.0625, 0.823).applyMatrix4(p.gun.matrixWorld); };
