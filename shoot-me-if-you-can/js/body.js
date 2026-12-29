@@ -167,6 +167,12 @@ export class Body {
     this.#point(S, E, el.clone().sub(a).normalize(), base); this.#point(E, W, a.clone().addScaledVector(d, len).sub(el).normalize(), base);
   }
 
+  /// 왼손을 펴서 받친다. f: 손끝 방향, n: 손바닥이 향하는 쪽. 손가락은 마디마다 n 쪽으로 굽는다. (기본 자세의 왼손: 손끝 +x, 손바닥 -y)
+  cradle(f, n) {
+    const M = Q().setFromRotationMatrix(_m.makeBasis(f, n.clone().negate(), V().crossVectors(n, f))), ax = V().crossVectors(f, n).normalize(), set = (name, curl) => { const k = nm(name); this.#setWorld(this.bones[k], Q().setFromAxisAngle(ax, curl).multiply(M).multiply(Q().setFromRotationMatrix(_m.extractRotation(this.S.rest.get(k))))); };
+    set('DEF-hand.L', 0); for (const q of ['index', 'middle', 'ring', 'pinky']) [0.85, 1.75, 2.3].forEach((c, i) => set(`DEF-f_${q}.0${i + 1}.L`, c)); [0.5, 0.9].forEach((c, i) => set(`DEF-thumb.0${i + 2}.L`, c));
+  }
+
   // ---- 피격 판정: 지금 자세의 겉껍질과 총알 길의 교차를 삼각형 단위로 구한다.
   trace(origin, dir) {
     const { outer, S } = this, g = outer.geometry, ray = new T.Raycaster(origin, dir); outer.boundingSphere = null; outer.geometry.boundingSphere ??= null; outer.updateMatrixWorld(true); this.skeleton.update();

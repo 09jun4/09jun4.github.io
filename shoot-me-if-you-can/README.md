@@ -21,7 +21,7 @@
 | `js/main.js` | 화면, 턴 진행, 입력 |
 | `js/rules.js` | 피해·부상 계산 (`node tests/rules.test.mjs`) |
 | `js/body.js`, `js/anatomy.js` | 마네킹, 뼈·장기, 상처, 절단, 래그돌 |
-| `js/cine.js`, `js/fx.js` | 킬캠, 뼈 파편, 터지는 장기, 피 |
+| `js/cine.js`, `js/blast.js`, `js/fx.js` | 발사 연출, 킬캠, 뼈 파편, 터지는 장기, 피 |
 | `js/range.js` | 사격장과 구멍 나는 벽 |
 | `js/sfx.js`, `audio/` | 녹음된 효과음과 배경음악. 같은 이름의 mp3로 바꿔 넣으면 그대로 바뀌어요 |
 | `js/ai.js` | AI 상대 |
