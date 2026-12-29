@@ -178,7 +178,7 @@ $('pad-hide').addEventListener('contextmenu', e => e.preventDefault());
 /// 소총을 겨눈 자세. fp면 1인칭 화면용으로 총을 눈 오른쪽 아래에 둔다.
 function shooter(i, at, t, fp, kick = 0, dt = 0) {
   const p = P[i], eye = eyeOf(i), dir = V(at.x, at.y, -p.side * WALL.z).sub(eye).normalize(), right = V().crossVectors(dir, V(0, 1, 0)).normalize(), up = V().crossVectors(right, dir), B = p.body;
-  B.setPose({ x: 0, c: 0, m: 0, ph: t, yaw: faceYaw(i) - 0.55 }, p.side * (STAND_Z + 0.02), 1); p.gun.visible = true; p.gun.position.copy(eye).addScaledVector(right, fp ? 0.1 : 0.03).addScaledVector(up, fp ? -0.135 : -0.115).addScaledVector(dir, fp ? 0.36 : 0.3); p.gun.position.addScaledVector(dir, -0.1 * kick).addScaledVector(up, 0.012 * kick); p.gun.lookAt(p.gun.position.clone().add(dir).addScaledVector(up, 0.06 * kick)); if (dt) B.tickFlinch(dt);
+  B.setPose({ x: 0, c: 0, m: 0, ph: t, yaw: faceYaw(i) - 0.55 }, p.side * (STAND_Z + 0.02), 1); p.gun.visible = true; p.gun.position.copy(eye).addScaledVector(right, fp ? 0.1 : 0.03).addScaledVector(up, fp ? -0.135 : -0.115).addScaledVector(dir, fp ? 0.36 : 0.3); p.gun.position.addScaledVector(dir, -0.12 * kick); p.gun.lookAt(p.gun.position.clone().add(dir)); if (dt) B.tickFlinch(dt);
   const g = p.gun.position, h = (a, b, c) => g.clone().addScaledVector(dir, a).addScaledVector(up, b).addScaledVector(right, c); B.reach('R', h(-0.1, -0.05, 0.02), V(0, -1, 0).addScaledVector(right, 0.9)); B.reach('L', h(0.16, -0.068, -0.05), V(0, -1, 0).addScaledVector(right, -0.4)); B.cradle(right.clone().multiplyScalar(0.85).addScaledVector(dir, 0.527), up); B.root.updateMatrixWorld(true);
 }
 const muzzle = p => { p.gun.updateMatrixWorld(true); return V(0, 0.0625, 0.823).applyMatrix4(p.gun.matrixWorld); };

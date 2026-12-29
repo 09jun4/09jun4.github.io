@@ -3,7 +3,7 @@ import * as T from 'three';
 import { play, buzz, muffle } from './sfx.js';
 import { WALL, HIDE_Z } from './rules.js';
 import { Blast } from './blast.js';
-const A = 0.55, B = 1.6, C = 2.15, K = 2.75;     // 발사 연출의 장면이 바뀌는 때(초): 숨 고르기 | 폭발·회전 | 탄피 | 돌진
+const A = 0.25, B = 1.15, K = 1.65;     // 발사 연출의 장면이 바뀌는 때(초): 숨 고르기 | 폭발·회전 | 돌진
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), ease = t => t * t * (3 - 2 * t), clamp = (t, a = 0, b = 1) => Math.min(b, Math.max(a, t)), UP = V(0, 1, 0);
 
 function bulletMesh() {
@@ -61,9 +61,9 @@ export class Cine {
     if (d >= this.stop && prev < this.stop) { const q = this.pt(this.stop); q.y = Math.max(0.03, q.y); for (let i = 0; i < 8; i++) this.fx.smoke(q, V((Math.random() - 0.5), 0.6 + Math.random() * 1.2, -this.dir.z * Math.random()), 0.25, 0xd9ab7c, 1.3, 0.6); play('dirt'); this.bullet.visible = false; }
   }
 
-  /// 발사 연출. 카메라 네 컷을 돌리고 [슬로모션 배율, 화각]을 돌려준다.
+  /// 발사 연출. 카메라 세 컷을 돌리고 [슬로모션 배율, 화각]을 돌려준다.
   #shot(dt, cam, look) {
-    const { k, dir, blast, fx } = this, m = this.from, l = this.lat.clone().multiplyScalar(this.sg), s = k - A, cut = k < A ? 'a' : k < B ? 'b' : k < C ? 'c' : 'd', first = cut !== this.cut, breech = m.clone().addScaledVector(dir, -0.66).add(V(0, 0.01, 0)), kick = s < 0 ? 0 : Math.min(1, s / 0.05) * Math.exp(-Math.max(0, s - 0.05) * 2.1); let slow = 0.1, fov = 40; this.cut = cut; this.roll = 0; this.dim = 0;
+    const { k, dir, blast, fx } = this, m = this.from, l = this.lat.clone().multiplyScalar(this.sg), s = k - A, cut = k < A ? 'a' : k < B ? 'b' : 'c', first = cut !== this.cut, breech = m.clone().addScaledVector(dir, -0.66).add(V(0, 0.01, 0)), kick = s < 0 ? 0 : Math.min(1, s / 0.05) * Math.exp(-Math.max(0, s - 0.05) * 2.1); let slow = 0.1, fov = 40; this.cut = cut; this.roll = 0; this.dim = 0;
     if (first && cut === 'a') { muffle(true); play('heart', 0.9, 0.85); }
     if (!this.fired && s >= 0) { this.fired = true; this.bullet.visible = true; this.d = this.muz; play('shot'); buzz([70, 30, 40]); blast.fire(m, dir, this.lat); this.flash.position.copy(m).addScaledVector(dir, 0.12); for (let i = 0; i < 14; i++) { const a = i % 3 - 1; fx.smoke(m, dir.clone().multiplyScalar(a ? -0.2 : 0.6 + i * 0.3).addScaledVector(this.lat, a * (1.4 + Math.random())).add(V((Math.random() - 0.5) * 0.7, Math.random() * 0.8, (Math.random() - 0.5) * 0.7)), 0.07, 0xd8c8b4, 0.9, 0.3); } }
     this.recoil(kick, s >= 0 && s < 0.05); this.flash.intensity = s < 0 ? 0 : 55 * Math.exp(-s * 5);
@@ -72,9 +72,7 @@ export class Cine {
       const u = s / (B - A), e = 1 - (1 - u) ** 2, th = 0.42 + e * 1.75, rad = 1.05 - 0.2 * e, shake = Math.exp(-s * 7) * 0.045; slow = 0.09; this.dim = 0.5 * clamp(s / 0.1) * (1 - 0.5 * u);
       this.#moveBullet(this.muz + 0.04 + 0.5 * u, dt); if ((this.vap = (this.vap || 0) + dt) > 0.13 && s > 0.1) { this.vap = 0; blast.ring(this.bullet.position.clone().addScaledVector(dir, -0.02), dir, 0.012, 0.11, 0.7, 0xcfe6ff); }
       cam.position.copy(m).addScaledVector(dir, Math.cos(th) * rad + 0.12).addScaledVector(l, Math.sin(th) * rad).add(V(Math.sin(s * 91) * shake, -0.14 + 0.34 * e + Math.sin(s * 77) * shake, 0)); look.copy(m).addScaledVector(dir, 0.16 * e - 0.05); fov = 46 - 4 * e; this.roll = -0.12 + 0.16 * e; }
-    else if (cut === 'c') { const u = (k - B) / (C - B); if (first) { play('scope', 2.2, 1.5); blast.eject(breech.clone().addScaledVector(l, 0.03).add(V(0, 0.03, 0)), l.clone().multiplyScalar(1.5).addScaledVector(dir, 0.3).add(V(0, 1.9, 0))); for (let i = 0; i < 5; i++) fx.smoke(breech, l.clone().multiplyScalar(0.5 + i * 0.2).add(V(0, 0.8, 0)), 0.035, 0xe6dccb, 0.7, 0.4); } slow = 0.24; this.dim = 0.15;
-      cam.position.copy(breech).addScaledVector(l, 0.58).addScaledVector(dir, 0.34 - 0.08 * u).add(V(0, 0.1 + 0.04 * u, 0)); look.copy(breech).addScaledVector(l, 0.08).add(V(0, 0.07 + 0.03 * u, 0)); fov = 36; this.roll = 0.08 - 0.1 * u; }
-    else { const u = clamp((k - C) / (K - C)); if (first) { muffle(false); play('dirt', 0.8, 0.7); for (let i = 0; i < 18; i++) { const a = i / 18 * 6.28; fx.smoke(m.clone().addScaledVector(dir, 0.9).add(V(Math.cos(a) * 0.3, -0.42, 0)), V(Math.cos(a) * 3.4, 0.5 + Math.random() * 0.9, Math.sin(a) * 1.2).addScaledVector(dir, 1), 0.2, 0xdcb586, 1, 0.45); } for (let i = 0; i < 2; i++) blast.ring(m.clone().addScaledVector(dir, 0.3 + i * 0.5), dir, 0.05, 0.55 - i * 0.2, 0.45 + i * 0.12, 0x8a6a48); }
+    else { const u = clamp((k - B) / (K - B)); if (first) { muffle(false); play('dirt', 0.8, 0.7); for (let i = 0; i < 18; i++) { const a = i / 18 * 6.28; fx.smoke(m.clone().addScaledVector(dir, 0.9).add(V(Math.cos(a) * 0.3, -0.42, 0)), V(Math.cos(a) * 3.4, 0.5 + Math.random() * 0.9, Math.sin(a) * 1.2).addScaledVector(dir, 1), 0.2, 0xdcb586, 1, 0.45); } for (let i = 0; i < 2; i++) blast.ring(m.clone().addScaledVector(dir, 0.3 + i * 0.5), dir, 0.05, 0.55 - i * 0.2, 0.45 + i * 0.12, 0x8a6a48); }
       slow = 0.3; this.dim = 0.35; this.#moveBullet(this.muz + 0.55 + 1.15 * u * u, dt); cam.position.copy(this.pt(this.muz + 1.93)).addScaledVector(l, 0.05).add(V(0, -0.03, 0)); look.copy(m).lerp(this.bullet.position, 0.5 + 0.3 * u); fov = 48 - 8 * u; this.roll = 0.14 * (1 - u); }
     blast.tick(dt, slow); return [slow, fov];
   }
