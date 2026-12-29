@@ -18,7 +18,7 @@ export class Cine {
   /// o: { from: 총구 위치, eye, aim(벽 위 점), side(맞는 쪽 +1/-1), out(판정), body, wall, fx, label(이름), end(결과 표시), done }
   start(o) {
     Object.assign(this, o); this.on = true; this.t = 0; this.scale = 1; this.fired = this.pierced = this.shown = false; this.dir = o.aim.clone().sub(o.eye).normalize(); this.dw = o.eye.distanceTo(o.aim); this.muz = Math.max(0.6, o.from.clone().sub(o.eye).dot(this.dir)); this.off = o.from.clone().sub(this.pt(this.muz));
-    this.hit = !!o.out.segs.length; this.miss = !this.hit; this.drop = 0; this.groin = o.out.pieces.some(p => /^testis/.test(p.id)) && !this.legs(); this.hold = this.groin && o.out.kill ? 1.3 : 0;     // 급소: 움켜쥐고 버티다 쓰러진다
+    this.hit = !!o.out.segs.length; this.miss = !this.hit; this.drop = 0; this.groin = o.out.pieces.some(p => /^(testis|penis)/.test(p.id)) && !this.legs(); this.hold = this.groin && o.out.kill ? 1.3 : 0;     // 급소: 움켜쥐고 버티다 쓰러진다
     this.lat = V().crossVectors(UP, this.dir).normalize(); this.ev = [];
     if (this.hit) { const s = o.out.segs; this.a = s[0].da; this.b = s[s.length - 1].db; this.mid = this.pt((this.a + this.b) / 2);
       s.forEach((g, i) => { this.ev.push([g.da, () => this.#enter(g, i)]); this.ev.push([g.db, () => this.#exit(g)]); }); o.out.pieces.forEach(p => this.ev.push([p.s, () => this.#break(p)])); this.ev.sort((x, y) => x[0] - y[0]);
@@ -41,11 +41,11 @@ export class Cine {
   #enter(g, i) { const p = V(...g.pa); this.body.addWound(g.a, 0.011); this.fx.burst(p, this.dir.clone().negate(), 10, 1.6, 0.0035); if (!i) { play('flesh', 1, 0.82); buzz(60); } }
   #break(p) {
     const m = this.body.tear(p.id, p.a, p.b, { skull: 0.085, gut: 0.05, pelvis: 0.05 }[p.id] || (this.organ(p.id) ? 9 : 0.045)); if (!m.pos.length) return; this.label(m.name, m.kind);
-    if (m.kind === 'organ') { this.fx.fracture(m, this.dir, { n: 46, power: 2.3, swell: 0.2 }); this.fx.debris.at(-1).onpop = () => { play('burst', 1, 0.82); if (/^testis/.test(p.id)) play('bell'); buzz(50); }; this.kick = 1; return; }
+    if (m.kind === 'organ') { this.fx.fracture(m, this.dir, { n: 46, power: 2.3, swell: 0.2 }); this.fx.debris.at(-1).onpop = () => { play('burst', 1, 0.82); if (/^(testis|penis)/.test(p.id)) play('bell'); buzz(50); }; this.kick = 1; return; }
     if (p.id === 'skull') this.fx.fracture(this.body.tear('sockets', p.a, p.b, 0.06), this.dir, { n: 3, power: 1.6 });
     const pts = Array.from({ length: 16 }, () => { const i = (Math.random() * m.pos.length / 3 | 0) * 3; return V(m.pos[i], m.pos[i + 1], m.pos[i + 2]); }); this.fx.fracture(m, this.dir, { n: p.id === 'skull' ? 30 : 15, power: 2.4 }); this.fx.bits(pts, m.color, this.dir, 3, 0.0045, 16); for (let i = 0; i < 3; i++) this.fx.smoke(this.pt(p.s), this.dir.clone().multiplyScalar(0.4 * i), 0.05, 0xe9dfc6, 0.7, 0.35); this.fx.burst(this.pt(p.s), this.dir, 8, 2, 0.003); play('bone', 1, 0.8); this.kick = 1;
   }
-  organ(id) { return /^(brain|heart|liver|stomach|gut|lung|kidney|testis)/.test(id); }
+  organ(id) { return /^(brain|heart|liver|stomach|gut|lung|kidney|testis|penis)/.test(id); }
   #exit(g) { const p = V(...g.pb), limb = g.li && g.li < 5; this.body.addWound(g.b, limb ? 0.026 : g.r === 'head' ? 0.062 : 0.038); this.fx.burst(p, this.dir, 60, 4.6, 0.005); play('flesh', 1, 0.82);
     for (const c of this.out.cuts) if (!c.done && (c.kind === 'neck' ? g.li === 5 || g.r === 'chest' : g.side === c.side && ((c.kind === 'arm') === (g.li < 3)))) { c.done = true; this.#cut(c); } }
   #cut(c) { const limb = c.kind === 'neck' ? 'neck' : c.kind + c.side, part = this.body.sever(limb, c.t); if (!part) return; const side = this.lat.clone().multiplyScalar((Math.random() - 0.5) * 2.4);
