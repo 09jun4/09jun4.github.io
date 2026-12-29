@@ -1,6 +1,6 @@
 // 게임 규칙. 화면과 무관한 순수 계산만 둔다. (tests/rules.test.mjs 가 검사)
 export const TURN = 10, LASER_DELAY = 0.5, WALL = { w: 4, h: 2.2, z: 11 }, HIDE_Z = 12, STAND_Z = 13.6, EYE_Y = 2.62, WALK = 1.7, REACH = WALL.w / 2 - 0.3;
-export const GAME_VERSION = 4;
+export const GAME_VERSION = 5;
 
 export const freshState = () => ({ hp: 100, arm: { L: 0, R: 0 }, leg: { L: 0, R: 0 } });     // 0 멀쩡, 1 골절, 2 절단
 
