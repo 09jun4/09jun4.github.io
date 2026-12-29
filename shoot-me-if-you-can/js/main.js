@@ -54,7 +54,7 @@ function menuView(t) {
   const port = cam.aspect < 1; cam.position.set(port ? 2.4 + s : -1.9 + s, 1.75, port ? 17.4 : 15.6); cam.lookAt(port ? 0.4 : -1.1, port ? 0.35 : 1.15, 9); setFov(46);
 }
 function paint() {
-  document.querySelectorAll('.seg button').forEach((b, i) => { b.setAttribute('aria-checked', i === data.level); b.tabIndex = i === data.level ? 0 : -1; }); $('nick').value = data.nick; $('sens').value = data.sens; $('vol').value = data.vol; $('mus').value = data.mus; $('blood').checked = data.blood; setVolume(data.vol, data.mus);
+  document.querySelectorAll('.seg button').forEach((b, i) => { b.setAttribute('aria-checked', i === data.level); b.tabIndex = i === data.level ? 0 : -1; }); $('nick').value = data.nick; setSens(data.sens); $('vol').value = data.vol; $('mus').value = data.mus; $('blood').checked = data.blood; setVolume(data.vol, data.mus);
   fx && (fx.blood = data.blood); P?.forEach(p => p.body.setGore(data.blood)); $('note').textContent = cloud.note;
   const w = data.win.map((n, i) => n + data.lose[i] ? `${LEVELS[i]} ${n}승 ${data.lose[i]}패` : '').filter(Boolean); if (data.fw + data.fl) w.push(`친구 ${data.fw}승 ${data.fl}패`); $('rec').textContent = w.length ? w.join(' · ') + ` · 명중률 ${Math.round(data.hits / Math.max(1, data.shots) * 100)}%` : '';
 }
@@ -65,7 +65,7 @@ const err = t => { $('msg').textContent = t; };
 function invited() { const c = new URLSearchParams(location.search).get('room'); if (!c) return; $('code').value = c.toUpperCase().slice(0, 5); err('친구가 초대했어요. 입장을 누르면 시작해요.'); $('joinf').querySelector('button').focus(); }
 $('warn-ok').onclick = () => { data.ok = true; data.blood = $('warn-blood').checked; save(); paint(); $('warn').close(); invited(); }; $('warn').addEventListener('cancel', e => e.preventDefault());
 document.querySelectorAll('.seg button').forEach(b => { b.onclick = () => { data.level = +b.dataset.level; save(); paint(); }; b.onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { data.level = (data.level + d + 3) % 3; save(); paint(); document.querySelector('.seg [aria-checked=true]').focus(); } }; });
-$('nick').onchange = () => { data.nick = net.clean($('nick').value); if (data.nick.length === 1) data.nick = ''; save(); paint(); }; $('sens').oninput = () => { data.sens = +$('sens').value; save(); }; $('vol').oninput = () => { data.vol = +$('vol').value; setVolume(data.vol, data.mus); save(); }; $('mus').oninput = () => { data.mus = +$('mus').value; setVolume(data.vol, data.mus); save(); }; $('blood').onchange = () => { data.blood = $('blood').checked; save(); paint(); };
+$('nick').onchange = () => { data.nick = net.clean($('nick').value); if (data.nick.length === 1) data.nick = ''; save(); paint(); }; for (const k of ['sens', 'sens-live']) $(k).oninput = () => { setSens(+$(k).value); save(); }; $('sens-live').onpointerup = () => $('view').focus(); $('vol').oninput = () => { data.vol = +$('vol').value; setVolume(data.vol, data.mus); save(); }; $('mus').oninput = () => { data.mus = +$('mus').value; setVolume(data.vol, data.mus); save(); }; $('blood').onchange = () => { data.blood = $('blood').checked; save(); paint(); };
 
 $('vs-ai').onclick = () => { wake(); lock(); const ai = G.ai = new AI(data.level); G.peer = null; begin(0, `AI ${LEVELS[data.level]}`, Math.random() < 0.5 ? 0 : 1); };
 const busy = b => { for (const x of [$('vs-friend'), $('joinf').querySelector('button')]) x.disabled = b; };
@@ -99,7 +99,7 @@ function turn() {
   if (shoot) { aim.x = 0; aim.y = 1.2; P[foe()].body.root.visible = false; } else { Object.assign(pose, { m: 0, c: 0, yaw: faceYaw(G.me) }); G.camX = pose.x; }
   if (G.ai) G.ai.start(shoot, P[1].state, P[shoot ? 1 : 0].wall.holes);
   $('role').textContent = shoot ? '쏠 차례' : '숨을 차례'; $('role').style.color = shoot ? '#ff9c82' : ''; big(shoot ? '쏘세요' : '숨으세요', '', 900); say(''); play('sting', 0.3, 1.3); if (shoot) { play('bolt'); buzz(30); }
-  $('keys').textContent = shoot ? '마우스로 조준 · 우클릭 조준경 · 클릭 발사 · Esc 커서 보이기' : 'A / D 이동 · S 앉기 · C 앉은 채로 있기 · Esc 커서 보이기';
+  $('keys').textContent = shoot ? '마우스로 조준 · A / D 감도 · 우클릭 조준경 · 클릭 발사 · Esc 커서 보이기' : 'A / D 이동 · S 앉기 · C 앉은 채로 있기 · Esc 커서 보이기';
 }
 const faceYaw = i => P[i].side > 0 ? Math.PI : 0, r3 = v => Math.round(v * 1000) / 1000;
 const snapshot = () => ({ x: r3(pose.x), c: r3(pose.c), m: r3(pose.m), ph: r3(pose.ph), yaw: r3(pose.yaw) });
@@ -115,13 +115,13 @@ function fire() {
   if (G.ai) cinema(resolve(1, G.ai.last || { x: 0, c: 0, m: 0, ph: 0, yaw: 0 }, at)); else net.send({ t: 'shot', n: G.turn, ...at });
 }
 function cinema(o) {
-  const D = P[o.d], A = P[1 - o.d], mine = 1 - o.d === G.me, aimAt = V(o.at.x, o.at.y, D.side * WALL.z); G.phase = ui.phase = 'cine'; delete ui.scope; laser.visible = beam.visible = glint.visible = false; big(''); say(''); $('broken').replaceChildren();
+  const D = P[o.d], A = P[1 - o.d], mine = 1 - o.d === G.me, aimAt = V(o.at.x, o.at.y, D.side * WALL.z); G.phase = ui.phase = 'cine'; delete ui.scope; laser.visible = beam.visible = glint.visible = false; big(''); say(''); $('broken').replaceChildren(); $('skip').hidden = $('skip').disabled = false;
   if (G.ai && !mine) G.ai.remember(o.p); if (!mine) G.foeShots++;
   D.body.injury = D.state; D.body.root.visible = true; D.body.setPose(o.p, D.side * HIDE_Z); D.gun.visible = false; A.body.u.uCut.value[5] = 99; range.stands[D.side].visible = false; range.stands[A.side].visible = true; shooter(1 - o.d, o.at, 0);
   range.aimSun(D.side * 11.5);
   cine.start({ from: muzzle(A), eye: eyeOf(1 - o.d), aim: aimAt, side: D.side, out: o, body: D.body, wall: D.wall, fx,
     label: (n, kind) => { if ([...$('broken').children].some(l => l.textContent.startsWith(n))) return; const li = document.createElement('li'); li.className = kind; li.textContent = n + (kind === 'bone' ? ' 골절' : ' 파열'); $('broken').append(li); while ($('broken').children.length > 6) $('broken').firstChild.remove(); },
-    end: () => { const hit = o.segs.length; D.state = D.body.injury = o.state; hud();
+    end: () => { $('skip').hidden = true; const hit = o.segs.length; D.state = D.body.injury = o.state; hud();
       if (mine && hit) { G.hits++; G.dealt += o.dmg; } if (!hit) { big('빗나감', o.at.y > WALL.h ? '벽 위로 지나갔어요' : o.miss ? `${o.miss}cm 차이` : '바로 옆을 스쳤어요'); return; }
       const cut = o.cuts.find(c => c.kind !== 'neck'), main = ['brain', 'heart', 'cspine'].find(id => o.pieces.some(q => q.id === id)), nuts = o.pieces.filter(q => /^testis/.test(q.id)).map(q => q.id.at(-1)), both = new Set(nuts).size > 1, rod = o.pieces.some(q => q.id === 'penis'), where = main ? { brain: '뇌 관통', heart: '심장 관통', cspine: '목뼈 절단' }[main] : [...new Set(o.segs.map(s => (s.side ? (s.side === 'L' ? '왼쪽 ' : '오른쪽 ') : '') + REGIONS[s.r][0]))].slice(0, 3).join(' · ');
       big(both && !main && mine ? '알까기!' : o.kill ? (mine ? '사살' : '사망') : `-${o.dmg}`, cut && !both ? `${cut.side === 'L' ? '왼쪽' : '오른쪽'} ${cut.kind === 'arm' ? '팔' : '다리'} 절단` : main || !nuts.length && !rod ? where : both ? (rod ? '급소 전멸' : '고환 두 쪽 파열') : `급소 명중 · ${[nuts.length && (nuts[0] === 'L' ? '왼쪽' : '오른쪽') + ' 고환', rod && '음경'].filter(Boolean).join(', ')} 파열`); if (!mine) { $('hurt').classList.add('on'); buzz([120, 60, 200]); setTimeout(() => $('hurt').classList.remove('on'), 500); } },
@@ -138,7 +138,7 @@ function rematch() { if (G.phase !== 'over' || !G.again || !G.foeAgain) return; 
 $('again').onclick = () => { wake(); lock(); G.again = true; if (G.ai) G.foeAgain = true; else { net.send({ t: 'again' }); if (!G.foeAgain) { $('again').disabled = true; $('again').textContent = '상대를 기다리는 중'; } } rematch(); };
 const home = () => { $('over').close(); if (!G.ai) net.leave(); menu(); }; $('home').onclick = home; $('over').addEventListener('cancel', e => { e.preventDefault(); home(); });
 $('quit').onclick = () => { if (now() - (G.askQuit || -9) < 3) { G.askQuit = 0; $('quit').textContent = '나가기'; home(); return; } G.askQuit = now(); $('quit').textContent = '한 번 더 누르면 나가요'; setTimeout(() => { $('quit').textContent = '나가기'; }, 3000); };
-$('skip').onclick = () => cine.skip();
+const skip = () => { cine.skip(); $('skip').disabled = cine.fast; }; $('skip').onclick = skip;
 
 // ---------------------------------------------------------------- 표시
 
@@ -157,16 +157,17 @@ const touch = coarse; let lockOK = !coarse && !!$('view').requestPointerLock;
 function lock() { if (lockOK && !document.pointerLockElement) { try { $('view').requestPointerLock()?.catch?.(() => {}); } catch { lockOK = false; } } }
 document.addEventListener('pointerlockerror', () => { G.lockFail = (G.lockFail || 0) + 1; if (G.lockFail > 2) lockOK = false; });
 function moveAim(dx, dy, k) { if (G.phase !== 'aim') return; const s = k * data.sens * P[G.me].side; aim.x = clamp(aim.x + dx * s, -2.6, 2.6); aim.y = clamp(aim.y - dy * k * data.sens, 0.05, 2.6); }
+function setSens(v) { data.sens = clamp(Math.round(v * 10) / 10, 0.3, 2.5); $('sens').value = $('sens-live').value = data.sens; $('sens-n').textContent = data.sens.toFixed(1); }
 function scope(on = !aim.s) { if (G.phase !== 'aim' && on) return; aim.s = on; on ? ui.scope = 1 : delete ui.scope; $('b-scope').setAttribute('aria-pressed', on); play('scope'); }
 function setLow(on) { pose.low = on; $('b-low').setAttribute('aria-pressed', on); }
 const drag = new Map(), view = $('view');
-view.addEventListener('pointerdown', e => { wake(); if (G.phase === 'cine') { cine.skip(); return; } if (e.pointerType === 'mouse') { if (e.button === 2) { scope(); return; } if (e.button) return; if (G.phase === 'aim' && (document.pointerLockElement === view || !lockOK && !drag.size)) { if (lockOK) fire(); else drag.set(e.pointerId, [e.clientX, e.clientY]); } else if (G.phase === 'aim' || G.phase === 'hide') lock(); return; } drag.set(e.pointerId, [e.clientX, e.clientY]); view.setPointerCapture(e.pointerId); });
+view.addEventListener('pointerdown', e => { wake(); if (G.phase === 'cine') return; if (e.pointerType === 'mouse') { if (e.button === 2) { scope(); return; } if (e.button) return; if (G.phase === 'aim' && (document.pointerLockElement === view || !lockOK && !drag.size)) { if (lockOK) fire(); else drag.set(e.pointerId, [e.clientX, e.clientY]); } else if (G.phase === 'aim' || G.phase === 'hide') lock(); return; } drag.set(e.pointerId, [e.clientX, e.clientY]); view.setPointerCapture(e.pointerId); });
 view.addEventListener('pointermove', e => { const d = drag.get(e.pointerId); if (!d) return; moveAim(e.clientX - d[0], e.clientY - d[1], aim.s ? 0.0036 : 0.011); d[0] = e.clientX; d[1] = e.clientY; });
 for (const k of ['pointerup', 'pointercancel']) view.addEventListener(k, e => drag.delete(e.pointerId));
 document.addEventListener('mousemove', e => { if (document.pointerLockElement === view) moveAim(e.movementX, e.movementY, aim.s ? 0.0021 : 0.0068); }); document.addEventListener('contextmenu', e => e.preventDefault());
 const KEYS = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyS: 'low', ArrowDown: 'down', ArrowUp: 'up', KeyW: 'up' };
-addEventListener('keydown', e => { if (ui.screen !== 'game' || e.target.closest('dialog, input')) return; const k = KEYS[e.code]; if (k) { hold[k] = true; e.preventDefault(); } if (e.repeat) return;
-  if (G.phase === 'cine' && ['Space', 'Enter'].includes(e.code)) { e.preventDefault(); cine.skip(); } else if (G.phase === 'aim') { if (['Space', 'Enter'].includes(e.code) && e.target.tagName !== 'BUTTON') { e.preventDefault(); fire(); } if (['KeyQ', 'ShiftLeft', 'KeyE'].includes(e.code)) scope(); } else if (e.code === 'KeyC') setLow(!pose.low); });
+addEventListener('keydown', e => { if (ui.screen !== 'game' || e.target.closest('dialog, input')) return; const k = KEYS[e.code], tune = G.phase === 'aim' && { KeyA: -0.1, KeyD: 0.1 }[e.code]; if (tune) { if (!e.repeat) { setSens(data.sens + tune); save(); } return; } if (k) { hold[k] = true; e.preventDefault(); } if (e.repeat) return;
+  if (G.phase === 'cine') { if (e.code === 'KeyF') skip(); } else if (G.phase === 'aim') { if (['Space', 'Enter'].includes(e.code) && e.target.tagName !== 'BUTTON') { e.preventDefault(); fire(); } if (['KeyQ', 'ShiftLeft', 'KeyE'].includes(e.code)) scope(); } else if (e.code === 'KeyC') setLow(!pose.low); });
 addEventListener('keyup', e => { if (KEYS[e.code]) hold[KEYS[e.code]] = false; }); addEventListener('blur', () => { for (const k in hold) hold[k] = false; });
 document.querySelectorAll('[data-hold]').forEach(b => { const s = on => e => { e.preventDefault(); wake(); hold[b.dataset.hold] = on; b.classList.toggle('held', on); }; b.addEventListener('pointerdown', s(true)); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(k, s(false)); });
 const tap = (id, f) => { $(id).addEventListener('pointerdown', e => { e.preventDefault(); wake(); f(); }); $(id).addEventListener('click', e => { if (!e.detail) f(); }); }; tap('b-low', () => setLow(!pose.low)); tap('b-scope', () => scope()); tap('b-fire', fire);
